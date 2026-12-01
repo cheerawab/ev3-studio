@@ -1,0 +1,21 @@
+[package]
+name = "ev3s"
+description = "EV3 Studio command line"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ev3-ir.workspace = true
+ev3-lang.workspace = true
+ev3-bytecode.workspace = true
+ev3-compiler.workspace = true
+ev3-vm.workspace = true
+ev3-ev3g.workspace = true
+ev3-link.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+
+[features]
+default = []
+usb = ["ev3-link/usb"]

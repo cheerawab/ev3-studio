@@ -1,0 +1,15 @@
+[package]
+name = "ev3-ev3g"
+description = "EV3-G (.ev3) project export and import"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ev3-ir.workspace = true
+zip.workspace = true
+roxmltree.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+ev3-lang.workspace = true

@@ -107,3 +107,17 @@ Export without Activity files (VERIFIED.md). Block XML recipes are copied from r
 (see reference/py-generator/skill-references/generated-block-xml.md). Expressions become Math
 (Advanced) blocks with up to 4 wired inputs; variables are read once per scope and fanned out.
 Every exported program is run through the validator (port of check.py) in tests.
+
+## Tests
+
+* unit tests in every crate; `crates/ev3-bytecode/tests/golden.rs` (byte-identical to LEGO's
+  `assembler.jar`: our `tests/golden/*.lms` and, when `reference/` + Java exist, the five firmware
+  apps); `crates/ev3-compiler/tests/vm_semantics.rs` (compiled programs executed in ev3-vm);
+  `crates/ev3-ev3g` tests (validator on every export, real EV3-G samples, round trips);
+  `crates/ev3s/tests/examples.rs` (the examples end to end) and `cli.rs` (the binary).
+* `tools/export_ev3g_check.sh` writes `out/ev3g-check/*.ev3` + probes and `out/brick/*.rbf` for
+  checks on real EV3-G / a real brick.
+
+Firmware notes that shaped the code: `UI_DRAW(UPDATE)` resets the font to NORMAL (cUiUpdateLcd), so
+the compiler emits `SELECT_FONT` before every `TEXT`; `ARRAY_READ` out of range ends the program;
+unconnected sensor ports read NaN (a touch test `NaN > 0.5` is false).
