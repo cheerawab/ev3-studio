@@ -32,6 +32,8 @@ export function isResetStateKey(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'meta
 export interface MotorView {
   /** Absolute shaft angle (degrees, unwrapped). While idle: the dial position set by the user. */
   deg: number;
+  /** Rotation count the program reads ("reset rotation" sets it to 0; the shaft does not move). */
+  count: number;
   /** Speed °/s. */
   speed: number;
   /** Power the program drives the motor with (-100..100). */
@@ -122,7 +124,7 @@ export class SimController {
 
   /** Motor views A..D (reactive; read-only for components – use grab/turn/releaseMotor). */
   readonly motors: MotorView[] = $state(
-    [0, 1, 2, 3].map(() => ({ deg: 0, speed: 0, power: 0, running: false, held: false })),
+    [0, 1, 2, 3].map(() => ({ deg: 0, count: 0, speed: 0, power: 0, running: false, held: false })),
   );
   /** Control values of sensor ports 1..4 (index 0..3; reactive; change with setSensorInput). */
   readonly sensors: SensorInputs[] = $state([0, 1, 2, 3].map(() => defaultInputs()));
@@ -290,8 +292,11 @@ export class SimController {
   turnMotor(i: number, deg: number): void {
     const m = this.motors[i];
     if (!m || !Number.isFinite(deg)) return;
+    const running = !!this.#s && this.#status === 'running';
+    // idle: the count follows the dial (a new run starts with counters = shaft position)
+    if (!running) m.count = Math.round(deg);
     m.deg = deg;
-    if (this.#s && this.#status === 'running') this.#s.setMotorPosition(i as MotorIdx, deg);
+    if (running) this.#s!.setMotorPosition(i as MotorIdx, deg);
   }
 
   releaseMotor(i: number): void {
@@ -366,7 +371,7 @@ export class SimController {
   }
 
   #resetMotorView(i: number): void {
-    Object.assign(this.motors[i], { deg: 0, speed: 0, power: 0, running: false, held: false });
+    Object.assign(this.motors[i], { deg: 0, count: 0, speed: 0, power: 0, running: false, held: false });
   }
 
   #resetSensorInputs(p: number): void {
@@ -442,11 +447,12 @@ export class SimController {
     const m = s.motors();
     for (let i = 0; i < 4; i++) {
       const v = this.motors[i];
-      const deg = m[i * 5];
+      const deg = m[i * 6];
       if (v.deg !== deg) v.deg = deg;
-      if (v.speed !== m[i * 5 + 1]) v.speed = m[i * 5 + 1];
-      if (v.power !== m[i * 5 + 2]) v.power = m[i * 5 + 2];
-      const run = m[i * 5 + 3] !== 0;
+      if (v.speed !== m[i * 6 + 1]) v.speed = m[i * 6 + 1];
+      if (v.power !== m[i * 6 + 2]) v.power = m[i * 6 + 2];
+      if (v.count !== m[i * 6 + 5]) v.count = m[i * 6 + 5];
+      const run = m[i * 6 + 3] !== 0;
       if (v.running !== run) v.running = run;
     }
     const pushes = s.lcdPushes();

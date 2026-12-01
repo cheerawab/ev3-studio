@@ -537,6 +537,7 @@ impl Motor {
             power: if self.running() { self.target_pct as f32 } else { 0.0 },
             running: self.running(),
             busy: self.busy,
+            count: self.tacho_sensor(),
         }
     }
 }

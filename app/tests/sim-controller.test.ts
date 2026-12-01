@@ -14,7 +14,7 @@ class FakeSim implements Sim {
   calls: Call[] = [];
   pushes = 0;
   screen = new Uint8Array(LCD_W * LCD_H);
-  m = new Float64Array(20);
+  m = new Float64Array(24);
   ledV = 7;
   sounds: SoundEvent[] = [];
   instr = 0;
@@ -65,7 +65,7 @@ class FakeSim implements Sim {
   }
   setMotorPosition(port: 0 | 1 | 2 | 3, degrees: number): void {
     this.calls.push(['setMotorPosition', port, degrees]);
-    this.m[port * 5] = degrees;
+    this.m[port * 6] = degrees;
   }
   holdMotor(port: 0 | 1 | 2 | 3, held: boolean): void {
     this.calls.push(['holdMotor', port, held]);
@@ -77,7 +77,7 @@ class FakeSim implements Sim {
   }
   resetMotor(port: 0 | 1 | 2 | 3): void {
     this.calls.push(['resetMotor', port]);
-    this.m.fill(0, port * 5, port * 5 + 5);
+    this.m.fill(0, port * 6, port * 6 + 6);
   }
   resetSensor(port: 1 | 2 | 3 | 4): void {
     this.calls.push(['resetSensor', port]);
@@ -232,7 +232,7 @@ describe('sim controller', () => {
     const t = setup();
     t.c.start(rbf, 'p');
     const s = t.sim();
-    s.m.set([123, 500, 50, 1, 1], 5); // motor B
+    s.m.set([123, 500, 50, 1, 1, 123], 6); // motor B
     s.ledV = 4;
     s.sounds.push({ time: 0, kind: 'Tone', frequency: 440, duration_ms: 100, volume: 50 });
     t.frame(16);
@@ -430,7 +430,7 @@ describe('sim controller', () => {
   });
 });
 
-const ZERO_MOTOR = { deg: 0, speed: 0, power: 0, running: false, held: false };
+const ZERO_MOTOR = { deg: 0, count: 0, speed: 0, power: 0, running: false, held: false };
 
 describe('reset state', () => {
   it('while running resets the hardware and the program keeps running', () => {
@@ -440,7 +440,7 @@ describe('reset state', () => {
     const s = t.sim();
     s.screen.fill(1);
     s.pushes++;
-    s.m.set([400, 300, 50, 1, 1], 5); // motor B driven by the program
+    s.m.set([400, 300, 50, 1, 1, 400], 6); // motor B driven by the program
     s.ledV = 2;
     t.frame(16);
     for (let i = 0; i < 10; i++) t.frame(20);
@@ -500,7 +500,7 @@ describe('reset state', () => {
     s.screen.fill(1);
     s.pushes++;
     s.ledV = 1;
-    s.m.set([33, 0, 0, 0, 0], 0);
+    s.m.set([33, 0, 0, 0, 0, 33], 0);
     for (let i = 0; i < 6 && t.hasFrame(); i++) t.frame(16);
     expect(t.c.status).toBe('finished');
     expect(t.c.time).toBeGreaterThan(0);

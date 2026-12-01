@@ -199,12 +199,12 @@ impl Sim {
         self.vm.reset_sensor(port);
     }
 
-    /// 4 x [degrees, speed deg/s, power %, running 0/1, busy 0/1].
+    /// 4 x [degrees, speed deg/s, power %, running 0/1, busy 0/1, rotation count the program reads].
     pub fn motors(&self) -> Vec<f64> {
-        let mut v = Vec::with_capacity(20);
+        let mut v = Vec::with_capacity(24);
         for p in 0..4 {
             let m = self.vm.motor(p);
-            v.extend_from_slice(&[m.degrees, m.speed as f64, m.power as f64, m.running as u8 as f64, m.busy as u8 as f64]);
+            v.extend_from_slice(&[m.degrees, m.speed as f64, m.power as f64, m.running as u8 as f64, m.busy as u8 as f64, m.count as f64]);
         }
         v
     }
@@ -237,26 +237,41 @@ mod tests {
     }
 
     #[test]
+    fn reset_rotation_zeroes_the_count_not_the_shaft() {
+        let src = "motor.B.on(50)\nwait 1\nmotor.B.off()\nwait 0.3\nmotor.B.reset()\nwait 0.5\n";
+        let (out, rbf) = api::compile(src, ev3_ir::Lang::En);
+        assert!(out.ok, "{:?}", out.diagnostics);
+        let mut s = Sim::new(&rbf, r#"{"motorTypes":["Large","Large","Large","Large"],"programName":"t"}"#, None, None, None, None).unwrap();
+        s.run_until(1.2);
+        let m = s.motors();
+        assert!(m[6] > 100.0 && (m[11] - m[6].round()).abs() <= 1.0, "count follows the shaft: {:?}", &m[6..12]);
+        s.run_until(1.6);
+        let m = s.motors();
+        assert!(m[6] > 100.0, "the shaft does not move back");
+        assert_eq!(m[11], 0.0, "the program's rotation count is 0 after reset");
+    }
+
+    #[test]
     fn reset_devices_through_the_binding() {
         let mut s = motor_touch();
         s.set_sensor(1, "touch");
         s.set_touch(1, true);
         assert_eq!(s.run_until(1.0), "running");
-        assert!(s.motors()[5] > 100.0, "motor B runs while touch 1 is held");
+        assert!(s.motors()[6] > 100.0, "motor B runs while touch 1 is held");
         s.reset_devices();
         let m = s.motors();
-        assert_eq!(&m[5..10], &[0.0, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(&m[6..12], &[0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
         assert_eq!(s.led(), 7);
         assert_eq!(s.run_until(1.5), "running", "the program keeps running");
-        assert_eq!(s.motors()[5], 0.0, "touch released by the reset, so the program keeps B off");
+        assert_eq!(s.motors()[6], 0.0, "touch released by the reset, so the program keeps B off");
         s.set_touch(1, true);
         s.run_until(2.0);
-        assert!(s.motors()[5] > 50.0);
+        assert!(s.motors()[6] > 50.0);
         s.reset_motor(1);
-        assert_eq!(s.motors()[5], 0.0);
+        assert_eq!(s.motors()[6], 0.0);
         s.reset_sensor(1);
         s.run_until(2.5);
-        assert_eq!(s.motors()[5], 0.0, "touch 1 released again");
+        assert_eq!(s.motors()[6], 0.0, "touch 1 released again");
         assert!((s.time() - 2.5).abs() < 0.01, "clock not reset");
     }
 }

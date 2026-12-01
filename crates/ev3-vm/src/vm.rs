@@ -874,7 +874,7 @@ impl Vm {
     pub fn motor(&self, port: u8) -> MotorState {
         match self.motors.m.get(port as usize) {
             Some(m) => m.state(),
-            None => MotorState { degrees: 0.0, speed: 0.0, power: 0.0, running: false, busy: false },
+            None => MotorState { degrees: 0.0, speed: 0.0, power: 0.0, running: false, busy: false, count: 0 },
         }
     }
 

@@ -17,6 +17,7 @@
   const port = $derived(MOTOR_PORTS[index]);
   const m = $derived(sim.motors[index]);
   const deg = $derived(Math.round(m.deg));
+  const count = $derived(Math.round(m.count));
   const pw = $derived(Math.round(m.power));
 </script>
 
@@ -32,7 +33,8 @@
     onrelease={() => sim.releaseMotor(index)}
   />
   <div class="readout">
-    <div class="deg" data-testid="motor-deg-{port}">{deg}°</div>
+    <div class="deg" data-testid="motor-deg-{port}" title={tr('sim.motor.count_help')}>{count}°</div>
+    {#if count !== deg}<div class="shaft" title={tr('sim.motor.shaft_help')}>{tr('sim.motor.shaft', { deg })}</div>{/if}
     <div class="pow" class:on={pw !== 0} class:neg={pw < 0} title={tr('sim.motor.help', { port })}>
       {tr('sim.motor.power')} {pw}%
     </div>
@@ -55,6 +57,11 @@
   .deg {
     font-size: 18px;
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .shaft {
+    font-size: 11px;
+    color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
   .pow {

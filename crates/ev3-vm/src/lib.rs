@@ -197,6 +197,9 @@ pub struct MotorState {
     pub running: bool,
     /// A STEP/TIME/SYNC command is in progress (what OUTPUT_READY waits for).
     pub busy: bool,
+    /// Rotation count the program reads (TachoSensor: cleared by "reset rotation" /
+    /// OUTPUT_CLR_COUNT, unlike `degrees`).
+    pub count: i32,
 }
 
 /// One `UI_DRAW(TEXT/VALUE/VIEW_VALUE)` call.
