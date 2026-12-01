@@ -25,3 +25,6 @@ serde.workspace = true
 serde_json.workspace = true
 ev3-link = { workspace = true, features = ["usb"] }
 ev3-vm.workspace = true
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+tauri-plugin-opener = "2"

@@ -31,7 +31,11 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "nsis", "msi"],
+    "targets": [
+      "app",
+      "dmg",
+      "nsis"
+    ],
     "category": "Education",
     "shortDescription": "EV3 Studio",
     "longDescription": "Block and text programming for LEGO MINDSTORMS EV3 bricks, with a built-in simulator.",
@@ -45,12 +49,28 @@
       "icons/icon.ico"
     ],
     "macOS": {
-      "minimumSystemVersion": "10.15"
+      "minimumSystemVersion": "10.15",
+      "signingIdentity": "-"
     },
     "windows": {
       "nsis": {
-        "languages": ["TradChinese", "English"],
+        "languages": [
+          "TradChinese",
+          "English"
+        ],
         "displayLanguageSelector": true
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA5RDBGQ0EzNDM2MjNGMjIKUldRaVAySkRvL3pRQ1JzNmZ0S0xTbTdMem5VcTN1bVl2RklUV01KeHFDSGlycFc5Y2xPOU90NnEK",
+      "endpoints": [
+        "https://github.com/cheerawab/ev3-studio/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

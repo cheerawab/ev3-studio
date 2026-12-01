@@ -6,6 +6,7 @@ import type { EditorMode, Lang } from './types';
 import type { ThemeSetting } from './state.svelte';
 import { t } from './i18n';
 import * as act from './actions.svelte';
+import { checkForUpdate } from './updater.svelte';
 
 type Item =
   | { kind: 'item'; id: string; label: string; accel?: string; enabled?: boolean }
@@ -37,7 +38,7 @@ export function buildMenuSpec(s: MenuState): MenuSpec[] {
   return [
     {
       label: 'EV3 Studio',
-      items: [sys('about'), sep, item('settings', 'CmdOrCtrl+,'), sep, sys('services'), sep, sys('hide'), sys('hide_others'), sys('show_all'), sep, sys('quit')],
+      items: [sys('about'), item('check_update'), sep, item('settings', 'CmdOrCtrl+,'), sep, sys('services'), sep, sys('hide'), sys('hide_others'), sys('show_all'), sep, sys('quit')],
     },
     {
       label: t('menu.file'),
@@ -101,6 +102,9 @@ export function buildMenuSpec(s: MenuState): MenuSpec[] {
 export function runAction(id: string): boolean {
   const [name, arg] = id.split(':');
   switch (name) {
+    case 'check_update':
+      void checkForUpdate(true);
+      break;
     case 'settings':
       act.ui.settingsOpen = true;
       break;

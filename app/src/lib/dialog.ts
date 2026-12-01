@@ -2,7 +2,7 @@
 // desktop webviews, and these look the same everywhere.
 import { t } from './i18n';
 
-function build(message: string, withInput: boolean, def: string): Promise<string | null> {
+function build(message: string, withInput: boolean, def: string, withCancel = true): Promise<string | null> {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'ev3-dialog-overlay';
@@ -29,7 +29,8 @@ function build(message: string, withInput: boolean, def: string): Promise<string
     ok.textContent = t('dlg.ok');
     ok.className = 'primary';
     ok.setAttribute('data-testid', 'dialog-ok');
-    row.append(cancel, ok);
+    if (withCancel) row.append(cancel, ok);
+    else row.append(ok);
     box.appendChild(row);
     overlay.appendChild(box);
     document.body.appendChild(overlay);
@@ -57,6 +58,11 @@ function build(message: string, withInput: boolean, def: string): Promise<string
 
 export function askText(message: string, def = ''): Promise<string | null> {
   return build(message, true, def);
+}
+
+/** Message with only an OK button. */
+export async function showMessage(message: string): Promise<void> {
+  await build(message, false, '', false);
 }
 
 export async function askConfirm(message: string): Promise<boolean> {

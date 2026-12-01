@@ -4,7 +4,7 @@
 
 > EV3 Studio 和 LEGO 集團沒有關係。LEGO、MINDSTORMS 是 LEGO 集團的商標。
 
-![主畫面（截圖待補）](docs/screenshots/main.png)
+![主畫面](docs/screenshots/main.png)
 
 ## 特色
 
@@ -15,8 +15,21 @@
   2. 匯出 `.ev3` 專案，可以用 EV3 Lab (EV3-G 1.4.5) 開啟。
 - **錯誤看得懂**：錯誤訊息是中文，積木上會出現紅色標記，文字裡會畫紅色底線。
 
-![積木與文字並排（截圖待補）](docs/screenshots/split.png)
-![模擬器與連接埠面板（截圖待補）](docs/screenshots/simulator.png)
+![積木與文字並排](docs/screenshots/split.png)
+![模擬器執行小恐龍遊戲](docs/screenshots/simulator.png)
+
+## 下載
+
+到 [Releases](https://github.com/cheerawab/ev3-studio/releases/latest) 下載最新版：
+
+| | 安裝版 | 免安裝版 |
+|---|---|---|
+| **Windows** (64 位元) | `EV3-Studio_版本_Windows_installer.exe` | `EV3-Studio_版本_Windows_portable.zip`：解壓縮後執行 `EV3 Studio.exe` |
+| **macOS** (Apple 晶片 / Intel) | `EV3-Studio_版本_macOS_installer.dmg`：把 EV3 Studio 拖進「應用程式」 | `EV3-Studio_版本_macOS_portable.zip`：解壓縮後直接開 |
+
+- **自動更新**：軟體開啟時會檢查新版本，有新版會問你要不要更新（安裝版和 macOS 會自動下載安裝並重開；Windows 免安裝版會打開下載頁）。也可以在「設定」或 macOS 選單「EV3 Studio → 檢查更新…」手動檢查。
+- **macOS 第一次打開**：程式沒有經過 Apple 公證，第一次開可能會說「無法打開」或「已損毀」。請在「應用程式」裡對 EV3 Studio 按右鍵 →「打開」，或在終端機執行 `xattr -cr "/Applications/EV3 Studio.app"`。
+- **Windows**：SmartScreen 可能會擋，按「其他資訊 → 仍要執行」。免安裝版需要 WebView2（Windows 11 內建，Windows 10 更新過也有）。
 
 ## 使用方式
 
@@ -31,12 +44,14 @@ npm run dev:web      # 開啟 http://localhost:5178
 
 瀏覽器版不能直接連線主機（瀏覽器沒辦法用 USB/WiFi 跟主機溝通），請用「編譯 .rbf」或「存到 SD 卡」。
 
-### 桌面版
+### 桌面版（自己編譯）
+正式版本都在 GitHub Actions 編譯：推一個 `v` 開頭的 tag（例如 `git tag v0.2.0 && git push origin v0.2.0`），`.github/workflows/release.yml` 就會編出 Windows 和 macOS 的安裝版與免安裝版、發佈 Release，並產生自動更新用的 `latest.json`。
+
+本機開發：
 ```sh
 cd app
 npm install
-npm run tauri build -- --debug --bundles app     # macOS：產生 .app
-npm run tauri build                              # Windows：產生安裝程式（nsis / msi）
+npm run tauri dev                                # 開發模式（改程式會自動重載）
 ```
 
 ### 快速鍵
@@ -72,7 +87,7 @@ EV3 Lab (EV3-G). Written in Rust; desktop app (Windows / macOS) and a browser ve
 
 > EV3 Studio is not affiliated with the LEGO Group. LEGO and MINDSTORMS are trademarks of the LEGO Group.
 
-![Main window (screenshot to come)](docs/screenshots/main.png)
+![Main window](docs/screenshots/main.png)
 
 ## Features
 - **Blocks ⇄ text, both ways**: Scratch-like blocks with plain sentences, or a small Python-like
@@ -84,13 +99,26 @@ EV3 Lab (EV3-G). Written in Rust; desktop app (Windows / macOS) and a browser ve
   app) or save into an SD-card folder; or export a `.ev3` project that EV3 Lab (EV3-G 1.4.5) opens.
 - **Readable errors** in Traditional Chinese or English, red badges on blocks, underlines in text.
 
+## Download
+
+Get the latest version from [Releases](https://github.com/cheerawab/ev3-studio/releases/latest):
+Windows installer (`…_Windows_installer.exe`) or portable zip (`…_Windows_portable.zip`, run
+`EV3 Studio.exe`); macOS installer (`…_macOS_installer.dmg`) or portable zip
+(`…_macOS_portable.zip`), universal (Apple silicon and Intel).
+
+The app checks for updates at start (also Settings → Check for updates, or the macOS menu
+EV3 Studio → Check for Updates…); installed copies and macOS update themselves, the Windows portable
+build opens the download page. macOS: the app is not notarized; the first time, right-click → Open,
+or run `xattr -cr "/Applications/EV3 Studio.app"`.
+
 ## Running
 Browser build (needs Node.js 20+, Rust with the `wasm32-unknown-unknown` target and `wasm-pack`):
 `cd app && npm install && npm run dev:web`, then open http://localhost:5178. The browser cannot
 talk to a brick; use "Compile .rbf" or "Save to SD card".
 
-Desktop build: `cd app && npm install && npm run tauri build -- --debug --bundles app` (macOS
-`.app`); `npm run tauri build` on Windows (installer).
+Desktop: releases are built by GitHub Actions – push a tag like `v0.2.0` and
+`.github/workflows/release.yml` builds the Windows and macOS installers and portable builds,
+publishes the release and the updater manifest. Local development: `cd app && npm run tauri dev`.
 
 Shortcuts: Ctrl/⌘+O open, +S save, +Shift+S save as, +E export .ev3, +B compile .rbf, F5 simulate,
 Shift+F5 stop, F6 download & run (desktop), Ctrl/⌘+Z undo, +Shift+Z / Ctrl+Y redo (one history for

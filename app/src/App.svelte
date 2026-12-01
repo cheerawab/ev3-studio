@@ -1,5 +1,6 @@
 <script lang="ts">
   import { installMacMenu, noteKeyAction, runAction } from './lib/macMenu.svelte';
+  import { initUpdater } from './lib/updater.svelte';
   import { onMount, tick } from 'svelte';
   import Toolbar from './components/Toolbar.svelte';
   import BlocksEditor from './components/BlocksEditor.svelte';
@@ -101,7 +102,10 @@
     setLang(app.lang);
     app.desktop = isDesktop;
     void initPlatform();
-    if (isDesktop) void installMacMenu();
+    if (isDesktop) {
+      void installMacMenu();
+      void initUpdater();
+    }
     if (saved && saved.source.trim()) {
       loadProgram(saved.source, { fileName: saved.fileName, layout: saved.layout, ports: saved.ports });
       app.status = t('msg.restored');

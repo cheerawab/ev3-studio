@@ -1,0 +1,144 @@
+# Release: push a tag like v0.2.0 and this builds EV3 Studio for macOS and Windows,
+# each as an installer and as a portable build, and publishes the GitHub release with the
+# updater manifest (latest.json) that the app's auto-update reads.
+#
+# Secrets: TAURI_SIGNING_PRIVATE_KEY (+ _PASSWORD) sign the update packages
+# (public key in app/src-tauri/tauri.conf.json -> plugins.updater.pubkey).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.ref_name }}
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Draft release
+        run: gh release create "$TAG" --draft --title "EV3 Studio $TAG" --generate-notes
+
+  build:
+    needs: create-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS
+          - os: windows-latest
+            name: Windows
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.name == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin,wasm32-unknown-unknown' || 'wasm32-unknown-unknown' }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      - name: Version from the tag
+        run: |
+          V="${TAG#v}"
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          node -e '
+            const fs = require("fs");
+            for (const f of ["app/src-tauri/tauri.conf.json", "app/package.json"]) {
+              const j = JSON.parse(fs.readFileSync(f, "utf8"));
+              j.version = process.argv[1];
+              fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
+            }' "$V"
+
+      - name: npm ci
+        working-directory: app
+        run: npm ci
+
+      - name: Build (macOS universal)
+        if: matrix.name == 'macOS'
+        working-directory: app
+        run: npm run tauri build -- --target universal-apple-darwin
+
+      - name: Build (Windows x64)
+        if: matrix.name == 'Windows'
+        working-directory: app
+        run: npm run tauri build
+
+      - name: Package and upload (macOS)
+        if: matrix.name == 'macOS'
+        run: |
+          B="target/universal-apple-darwin/release/bundle"
+          mkdir out
+          cp "$B"/dmg/*.dmg "out/EV3-Studio_${VERSION}_macOS_installer.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "$B/macos/EV3 Studio.app" "out/EV3-Studio_${VERSION}_macOS_portable.zip"
+          cp "$B/macos/EV3 Studio.app.tar.gz" "out/EV3-Studio_${VERSION}_macOS_update.app.tar.gz"
+          cp "$B/macos/EV3 Studio.app.tar.gz.sig" "out/EV3-Studio_${VERSION}_macOS_update.app.tar.gz.sig"
+          ls -la out
+          gh release upload "$TAG" out/* --clobber
+
+      - name: Package and upload (Windows)
+        if: matrix.name == 'Windows'
+        run: |
+          B="target/release/bundle"
+          mkdir -p out portable
+          cp "$B"/nsis/*-setup.exe "out/EV3-Studio_${VERSION}_Windows_installer.exe"
+          cp "$B"/nsis/*-setup.exe.sig "out/EV3-Studio_${VERSION}_Windows_installer.exe.sig"
+          cp target/release/ev3-studio-app.exe "portable/EV3 Studio.exe"
+          printf 'EV3 Studio portable build: keep this file next to "EV3 Studio.exe".\r\n' > portable/portable
+          printf 'EV3 Studio %s (portable)\r\n\r\nUnzip anywhere and run "EV3 Studio.exe". Needs the Microsoft Edge WebView2 Runtime (built into Windows 11 and up-to-date Windows 10).\r\nUpdates: the app tells you when a new version is out and opens the download page.\r\n' "$VERSION" > portable/README.txt
+          (cd portable && 7z a "../out/EV3-Studio_${VERSION}_Windows_portable.zip" .)
+          ls -la out
+          gh release upload "$TAG" out/* --clobber
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Updater manifest and publish
+        run: |
+          V="${TAG#v}"
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          mkdir sig && cd sig
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "*.sig"
+          MAC_SIG=$(cat "EV3-Studio_${V}_macOS_update.app.tar.gz.sig")
+          WIN_SIG=$(cat "EV3-Studio_${V}_Windows_installer.exe.sig")
+          MAC_URL="${BASE}/EV3-Studio_${V}_macOS_update.app.tar.gz"
+          WIN_URL="${BASE}/EV3-Studio_${V}_Windows_installer.exe"
+          jq -n --arg v "$V" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                --arg ms "$MAC_SIG" --arg mu "$MAC_URL" --arg ws "$WIN_SIG" --arg wu "$WIN_URL" \
+                --arg notes "EV3 Studio $TAG" '{
+            version: $v, notes: $notes, pub_date: $date,
+            platforms: {
+              "darwin-aarch64": {signature: $ms, url: $mu},
+              "darwin-x86_64":  {signature: $ms, url: $mu},
+              "windows-x86_64": {signature: $ws, url: $wu}
+            }}' > latest.json
+          cat latest.json
+          gh release upload "$TAG" latest.json --clobber -R "$GITHUB_REPOSITORY"
+          gh release edit "$TAG" --draft=false --latest -R "$GITHUB_REPOSITORY"

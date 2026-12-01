@@ -7,6 +7,7 @@
   const THEMES: ThemeSetting[] = ['system', 'light', 'dark'];
   import { perf } from '../lib/doc.svelte';
   import { core } from '../lib/core';
+  import { updateState, checkForUpdate } from '../lib/updater.svelte';
   import type { Lang } from '../lib/types';
 
   const tr = (k: string, a?: Record<string, string | number>) => (app.lang, t(k, a));
@@ -74,6 +75,12 @@
     <section>
       <h3>{tr('set.about')}</h3>
       <p class="help">{tr('set.about_text', { version: core.version() })}</p>
+      {#if app.desktop}
+        <div class="row">
+          <span class="muted">{tr('upd.version', { version: updateState.version || '?' })}</span>
+          <button onclick={() => checkForUpdate(true)} disabled={updateState.checking} data-testid="check-update">{updateState.checking ? tr('upd.checking') : tr('upd.check')}</button>
+        </div>
+      {/if}
     </section>
   </div>
 </div>
