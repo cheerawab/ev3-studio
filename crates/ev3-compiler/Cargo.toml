@@ -1,0 +1,14 @@
+[package]
+name = "ev3-compiler"
+description = "IR -> lms2012 .rbf compiler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ev3-ir.workspace = true
+ev3-bytecode.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+ev3-lang.workspace = true
