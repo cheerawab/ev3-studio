@@ -9,6 +9,9 @@ members = [
     "crates/ev3-ev3g",
     "crates/ev3-link",
     "crates/ev3s",
+    "crates/ev3-blocks",
+    "crates/ev3-wasm",
+    "app/src-tauri",
 ]
 
 [workspace.package]
@@ -30,3 +33,4 @@ ev3-compiler = { path = "crates/ev3-compiler" }
 ev3-vm = { path = "crates/ev3-vm" }
 ev3-ev3g = { path = "crates/ev3-ev3g" }
 ev3-link = { path = "crates/ev3-link" }
+ev3-blocks = { path = "crates/ev3-blocks" }

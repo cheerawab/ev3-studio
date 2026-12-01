@@ -1,0 +1,77 @@
+<script lang="ts">
+  // Motor port control: draggable dial (hand-turning) + degrees and power read-out.
+  import { app } from '../../lib/state.svelte';
+  import { t } from '../../lib/i18n';
+  import { sim } from '../../lib/sim/controller.svelte';
+  import { MOTOR_PORTS } from '../../lib/types';
+  import MotorDial from '../MotorDial.svelte';
+
+  interface Props {
+    /** 0..3 = A..D */
+    index: number;
+  }
+  let { index }: Props = $props();
+
+  const tr = (k: string, a?: Record<string, string | number>) => t(k, a, app.lang);
+  const port = $derived(MOTOR_PORTS[index]);
+  const m = $derived(sim.motors[index]);
+  const deg = $derived(Math.round(m.deg));
+  const pw = $derived(Math.round(m.power));
+</script>
+
+<div class="motor">
+  <MotorDial
+    angle={m.deg}
+    power={m.power}
+    testid="motor-dial-{port}"
+    label={tr('sim.motor.dial', { port })}
+    help={tr('sim.motor.help', { port })}
+    ongrab={() => sim.grabMotor(index)}
+    onturn={(d) => sim.turnMotor(index, d)}
+    onrelease={() => sim.releaseMotor(index)}
+  />
+  <div class="readout">
+    <div class="deg" data-testid="motor-deg-{port}">{deg}°</div>
+    <div class="pow" class:on={pw !== 0} class:neg={pw < 0} title={tr('sim.motor.help', { port })}>
+      {tr('sim.motor.power')} {pw}%
+    </div>
+    {#if m.held}<div class="hand">✋ {tr('sim.motor.hand')}</div>{/if}
+  </div>
+</div>
+
+<style>
+  .motor {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .readout {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .deg {
+    font-size: 18px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .pow {
+    font-size: 12px;
+    color: var(--muted, #637083);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .pow.on {
+    color: var(--ok, #2b9348);
+    font-weight: 600;
+  }
+  .pow.on.neg {
+    color: #e8590c;
+  }
+  .hand {
+    font-size: 11px;
+    color: #a86a00;
+    white-space: nowrap;
+  }
+</style>

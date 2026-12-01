@@ -1,0 +1,127 @@
+// Custom Blockly fields of the EV3 catalog:
+// - field_ev3_dropdown: a dropdown that keeps any value (e.g. a port number typed in text that is
+//   not in the menu), so every program loads;
+// - field_ev3_var: variable reference by NAME (no Blockly variable model); the menu lists the
+//   declared variables of the right kind plus the parameters of the enclosing "define" block.
+import * as Blockly from 'blockly/core';
+import { parseParams } from './catalog';
+
+export type VarKind = 'number' | 'text' | 'bool' | 'list';
+
+export const DECL_KINDS: Record<string, VarKind> = {
+  ev3_decl_number: 'number',
+  ev3_decl_text: 'text',
+  ev3_decl_bool: 'bool',
+  ev3_decl_list: 'list',
+};
+
+type Option = [string, string];
+
+/** Declared variables of a workspace in declaration order (variables stack first). */
+export function declaredVariables(ws: Blockly.Workspace | null): { name: string; kind: VarKind }[] {
+  if (!ws) return [];
+  const out: { name: string; kind: VarKind }[] = [];
+  const seen = new Set<string>();
+  const add = (b: Blockly.Block) => {
+    const kind = DECL_KINDS[b.type];
+    const name = String(b.getFieldValue('NAME') ?? '').trim();
+    if (kind && name && !seen.has(name)) {
+      seen.add(name);
+      out.push({ name, kind });
+    }
+  };
+  for (const top of ws.getTopBlocks(false)) {
+    if (top.type !== 'ev3_vars') continue;
+    for (let b = top.getNextBlock(); b; b = b.getNextBlock()) add(b);
+  }
+  for (const t of Object.keys(DECL_KINDS)) ws.getBlocksByType(t, false).forEach(add);
+  return out;
+}
+
+/** Parameters of the define block that contains `b`. */
+export function enclosingParams(b: Blockly.Block | null): { name: string; kind: VarKind }[] {
+  const root = b?.getRootBlock();
+  if (!root || root.type !== 'ev3_def') return [];
+  const ps = parseParams(String(root.getFieldValue('PARAMS') ?? '')) ?? [];
+  return ps.map((p) => ({ name: p.name, kind: p.type }));
+}
+
+/** The workspace whose variables a block sees (the main workspace for flyout blocks). */
+export function mainWorkspace(b: Blockly.Block | null): Blockly.Workspace | null {
+  const ws = b?.workspace as Blockly.WorkspaceSvg | undefined;
+  if (!ws) return null;
+  return ws.isFlyout ? (ws.targetWorkspace ?? ws) : ws;
+}
+
+export class FieldEv3Dropdown extends Blockly.FieldDropdown {
+  private base: Option[];
+
+  constructor(options: Option[]) {
+    super(function (this: Blockly.FieldDropdown) {
+      return (this as FieldEv3Dropdown).menu();
+    });
+    this.base = options;
+  }
+
+  private menu(): Option[] {
+    const opts = (this.base ?? []).slice();
+    const v = this.getValue();
+    if (v !== null && v !== undefined && v !== '' && !opts.some((o) => o[1] === v)) opts.push([String(v), String(v)]);
+    return opts.length ? opts : [['?', '']];
+  }
+
+  override getOptions(): Blockly.MenuOption[] {
+    return super.getOptions(false);
+  }
+
+  protected override doClassValidation_(v?: string): string | null {
+    return typeof v === 'string' ? v : v === undefined ? null : String(v);
+  }
+
+  static override fromJson(o: Blockly.FieldDropdownFromJsonConfig): FieldEv3Dropdown {
+    return new FieldEv3Dropdown((o.options ?? []) as Option[]);
+  }
+}
+
+export class FieldEv3Var extends Blockly.FieldDropdown {
+  readonly kinds: VarKind[];
+
+  constructor(kinds: VarKind[]) {
+    super(function (this: Blockly.FieldDropdown) {
+      return (this as FieldEv3Var).menu();
+    });
+    this.kinds = kinds;
+  }
+
+  private menu(): Option[] {
+    const b = this.getSourceBlock();
+    const kinds = this.kinds ?? [];
+    const names = [...enclosingParams(b), ...declaredVariables(mainWorkspace(b))]
+      .filter((v) => kinds.includes(v.kind))
+      .map((v) => v.name);
+    const uniq = [...new Set(names)];
+    const v = this.getValue();
+    if (v && !uniq.includes(v)) uniq.push(v);
+    return uniq.length ? uniq.map((n) => [n, n] as Option) : [['?', '']];
+  }
+
+  override getOptions(): Blockly.MenuOption[] {
+    return super.getOptions(false);
+  }
+
+  protected override doClassValidation_(v?: string): string | null {
+    return typeof v === 'string' ? v : v === undefined ? null : String(v);
+  }
+
+  static override fromJson(o: Blockly.FieldDropdownFromJsonConfig & { kinds?: VarKind[] }): FieldEv3Var {
+    return new FieldEv3Var(o.kinds ?? ['number', 'text', 'bool']);
+  }
+}
+
+let registered = false;
+export function registerFields(): void {
+  if (registered) return;
+  registered = true;
+  Blockly.fieldRegistry.register('field_ev3_dropdown', FieldEv3Dropdown);
+  Blockly.fieldRegistry.register('field_ev3_var', FieldEv3Var);
+}

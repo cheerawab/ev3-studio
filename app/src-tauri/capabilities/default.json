@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Main window: core APIs and the dialog plugin. File access, SD card and brick I/O go through the app's own Rust commands.",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:default"]
+}

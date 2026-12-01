@@ -1,0 +1,155 @@
+<script lang="ts">
+  import { onMount, tick } from 'svelte';
+  import Toolbar from './components/Toolbar.svelte';
+  import BlocksEditor from './components/BlocksEditor.svelte';
+  import TextEditor from './components/TextEditor.svelte';
+  import Diagnostics from './components/Diagnostics.svelte';
+  import StatusBar from './components/StatusBar.svelte';
+  import Examples from './components/Examples.svelte';
+  import Settings from './components/Settings.svelte';
+  import Simulator from './components/Simulator.svelte';
+  import PortPanel from './components/PortPanel.svelte';
+  import BrickDialog from './components/BrickDialog.svelte';
+  import { app } from './lib/state.svelte';
+  import { core } from './lib/core';
+  import { t, setLang } from './lib/i18n';
+  import { initPlatform, isDesktop } from './lib/platform';
+  import {
+    attachBlocks, attachText, onBlocksChange, onTextChange, loadProgram, restoreAutosave, perf, docState,
+    resizeBlocks, onPortsChanged, undo, redo, blocksText, type BlocksEditorLike,
+  } from './lib/doc.svelte';
+  import * as act from './lib/actions.svelte';
+  import { ui } from './lib/actions.svelte';
+  import type { BlocksDoc } from './lib/types';
+  import type { TextEditor as TextEditorClass } from './lib/editor/view';
+
+  const tr = (k: string) => (app.lang, t(k));
+
+  const textOptions = {
+    onChange: (s: string) => onTextChange(s),
+    onUndo: () => undo(),
+    onRedo: () => redo(),
+  };
+
+  function blocksReady(ed: BlocksEditorLike) {
+    attachBlocks(ed);
+  }
+  function textReady(ed: TextEditorClass) {
+    attachText(ed);
+  }
+  function blocksChanged(doc: BlocksDoc) {
+    onBlocksChange(doc);
+  }
+
+  // Blockly needs a resize when its pane becomes visible or changes size.
+  $effect(() => {
+    void app.mode;
+    tick().then(resizeBlocks);
+  });
+
+  // Ports edited in the port panel -> block defaults + autosave.
+  $effect(() => {
+    void JSON.stringify(app.ports);
+    onPortsChanged();
+  });
+
+  function onKey(e: KeyboardEvent) {
+    if (e.defaultPrevented) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    let handled = true;
+    if (mod && k === 'o') act.openFile();
+    else if (mod && k === 's') act.save(e.shiftKey);
+    else if (mod && k === 'e') act.exportEv3();
+    else if (mod && k === 'b') act.compileRbf();
+    else if (mod && k === 'n') act.newProgram(); // browsers keep Ctrl+N for a new window; Ctrl+Alt+N works there
+    else if (mod && k === 'z' && !e.shiftKey) undo();
+    else if (mod && ((k === 'z' && e.shiftKey) || k === 'y')) redo();
+    else if (e.key === 'F5' && e.shiftKey) act.stopSim();
+    else if (e.key === 'F5') act.simulate();
+    else if (e.key === 'F6') act.downloadAndRun();
+    else handled = false;
+    if (handled) e.preventDefault();
+  }
+
+  function onBeforeUnload(e: BeforeUnloadEvent) {
+    if (app.dirty && app.desktop) {
+      e.preventDefault();
+    }
+  }
+
+  onMount(() => {
+    act.loadSettings();
+    setLang(app.lang);
+    app.desktop = isDesktop;
+    void initPlatform();
+    const saved = restoreAutosave();
+    if (saved && saved.source.trim()) {
+      loadProgram(saved.source, { fileName: saved.fileName, layout: saved.layout, ports: saved.ports });
+      app.status = t('msg.restored');
+    } else {
+      loadProgram('', { fileName: t('file.untitled') + '.ev3s' });
+    }
+    perf.startMs = performance.now();
+    (window as unknown as Record<string, unknown>).__ev3perf = perf;
+    // test hook (Playwright): current text and the text the block workspace converts to
+    (window as unknown as Record<string, unknown>).__ev3test = { source: () => app.source, blocksText, mode: () => app.mode, format: (s: string) => core.format(s, 'en').text ?? null };
+  });
+</script>
+
+<svelte:window onkeydown={onKey} onbeforeunload={onBeforeUnload} />
+
+<div class="app">
+  <Toolbar />
+  <div class="body">
+    <div class="center">
+      <div class="editors mode-{app.mode}">
+        <div class="pane blocks" data-testid="blocks-pane">
+          <BlocksEditor onReady={blocksReady} onChange={blocksChanged} onUndo={undo} onRedo={redo} />
+          {#if docState.textBroken && app.mode === 'split'}
+            <div class="stale">{tr('msg.blocks_broken')}</div>
+          {/if}
+        </div>
+        <div class="pane text" data-testid="text-pane">
+          <TextEditor text={app.source} options={textOptions} onReady={textReady} />
+        </div>
+      </div>
+      <Diagnostics />
+    </div>
+    <aside class="right" aria-label="simulator">
+      <Simulator />
+      <PortPanel />
+    </aside>
+  </div>
+  <StatusBar />
+</div>
+
+{#if ui.examplesOpen}<Examples />{/if}
+{#if ui.settingsOpen}<Settings />{/if}
+{#if app.desktop}<BrickDialog open={ui.brickOpen} onClose={() => (ui.brickOpen = false)} />{/if}
+{#if ui.toast}
+  <div class="toast {ui.toast.kind}" role="status" data-testid="toast">{ui.toast.text}</div>
+{/if}
+
+<style>
+  .app { display: flex; flex-direction: column; height: 100%; }
+  .body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 0; }
+  .center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .editors { flex: 1; display: grid; min-height: 0; }
+  .editors.mode-blocks { grid-template-columns: 1fr; }
+  .editors.mode-text { grid-template-columns: 1fr; }
+  .editors.mode-split { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .editors.mode-blocks .text, .editors.mode-text .blocks { display: none; }
+  .pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  .pane.text { border-left: 1px solid var(--border); }
+  .stale { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: #fff3cd; border: 1px solid #e8a317;
+    padding: 6px 12px; border-radius: 6px; font-size: 13px; z-index: 5; pointer-events: none; }
+  .right { overflow: auto; border-left: 1px solid var(--border); background: var(--panel); }
+  .toast { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px;
+    background: #2f3a4a; color: #fff; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.25); z-index: 200; max-width: 80vw; }
+  .toast.ok { background: #2b7a3f; }
+  .toast.error { background: #c0262a; }
+  @media (max-width: 1100px) {
+    .body { grid-template-columns: minmax(0, 1fr) 320px; }
+  }
+</style>

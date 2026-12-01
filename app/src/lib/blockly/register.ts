@@ -1,0 +1,217 @@
+// Registers the EV3 catalog with Blockly: block definitions (localised at creation time),
+// mutators of the call / unsupported blocks, custom fields, the theme, a connection checker that
+// can be made permissive while loading, and undo/redo shortcuts routed to the app's history.
+import * as Blockly from 'blockly/core';
+import type { Catalog, Json } from './catalog';
+import { registerFields } from './fields';
+
+/** Localised definitions used by `init()` of every block type (swapped on language change). */
+let defs = new Map<string, Json>();
+
+export function setDefinitions(d: Map<string, Json>): void {
+  defs = d;
+}
+
+// ---- connection checker -------------------------------------------------------------------------
+
+let permissive = false;
+
+/** While loading a program that came from text, type checks are off so every program loads (the
+ * IR checker reports the type error and the block gets a red badge). */
+export function withPermissiveChecks<T>(f: () => T): T {
+  const old = permissive;
+  permissive = true;
+  try {
+    return f();
+  } finally {
+    permissive = old;
+  }
+}
+
+class Ev3ConnectionChecker extends Blockly.ConnectionChecker {
+  override doTypeChecks(a: Blockly.Connection, b: Blockly.Connection): boolean {
+    return permissive || super.doTypeChecks(a, b);
+  }
+}
+
+// ---- mutators -----------------------------------------------------------------------------------
+
+export interface CallParam {
+  name: string;
+  type: 'number' | 'text' | 'bool';
+}
+
+interface CallState {
+  name: string;
+  params: CallParam[];
+}
+
+type CallBlock = Blockly.BlockSvg & { ev3Call?: CallState; updateShape_(): void };
+
+export function shadowFor(type: CallParam['type']): Json | null {
+  if (type === 'text') return { type: 'ev3_text', fields: { TEXT: '' } };
+  if (type === 'bool') return null;
+  return { type: 'ev3_number', fields: { NUM: 0 } };
+}
+
+const callMutator = {
+  saveExtraState(this: CallBlock): CallState {
+    return { name: this.ev3Call?.name ?? '', params: (this.ev3Call?.params ?? []).map((p) => ({ ...p })) };
+  },
+  loadExtraState(this: CallBlock, state: CallState): void {
+    this.ev3Call = { name: state?.name ?? '', params: Array.isArray(state?.params) ? state.params : [] };
+    this.updateShape_();
+  },
+  updateShape_(this: CallBlock): void {
+    const st = this.ev3Call ?? { name: '', params: [] };
+    this.setFieldValue(st.name, 'NAME');
+    let i = 0;
+    for (; i < st.params.length; i++) {
+      const p = st.params[i];
+      const name = `ARG${i}`;
+      let input = this.getInput(name);
+      const fresh = !input;
+      if (!input) input = this.appendValueInput(name);
+      input.setCheck(p.type === 'bool' ? 'Boolean' : null);
+      const label = `ARGL${i}`;
+      if (this.getField(label)) this.setFieldValue(`${p.name}:`, label);
+      else input.appendField(new Blockly.FieldLabel(`${p.name}:`), label);
+      if (fresh && !this.isInFlyout && this.workspace && !this.workspace.isFlyout) {
+        const sh = shadowFor(p.type);
+        if (sh && input.connection && !input.connection.targetBlock()) input.connection.setShadowState(sh as unknown as Blockly.serialization.blocks.State);
+      }
+    }
+    while (this.getInput(`ARG${i}`)) {
+      this.removeInput(`ARG${i}`);
+      i++;
+    }
+  },
+};
+
+type UnsupportedBlock = Blockly.Block & { ev3Unsupported?: { target: string; xml: string } };
+
+const unsupportedMutator = {
+  saveExtraState(this: UnsupportedBlock) {
+    return { ...(this.ev3Unsupported ?? { target: '', xml: '' }) };
+  },
+  loadExtraState(this: UnsupportedBlock, s: { target?: string; xml?: string }) {
+    this.ev3Unsupported = { target: s?.target ?? '', xml: s?.xml ?? '' };
+    this.setFieldValue(this.ev3Unsupported.target.replace(/\.vix$/i, ''), 'TARGET');
+  },
+};
+
+// ---- undo / redo ----------------------------------------------------------------------------------
+
+export interface UndoTarget {
+  onUndo(): void;
+  onRedo(): void;
+}
+
+/** The editor that receives undo/redo from Blockly shortcuts and the context menu. */
+let undoTarget: UndoTarget | null = null;
+export function setUndoTarget(t: UndoTarget | null): void {
+  undoTarget = t;
+}
+
+function registerUndo(): void {
+  const reg = Blockly.ShortcutRegistry.registry;
+  const K = Blockly.utils.KeyCodes;
+  // modifier key codes (Blockly's own `modifierKeys` enum values are these key codes)
+  const M = { Control: K.CTRL, Meta: K.META, Shift: K.SHIFT };
+  for (const n of ['undo', 'redo']) {
+    try {
+      reg.unregister(n);
+    } catch {
+      /* not registered */
+    }
+  }
+  reg.register({
+    name: 'undo',
+    preconditionFn: (ws) => !ws.isReadOnly(),
+    callback: (_ws, e) => {
+      e.preventDefault();
+      undoTarget?.onUndo();
+      return true;
+    },
+    keyCodes: [reg.createSerializedKey(K.Z, [M.Control]), reg.createSerializedKey(K.Z, [M.Meta])],
+  });
+  reg.register({
+    name: 'redo',
+    preconditionFn: (ws) => !ws.isReadOnly(),
+    callback: (_ws, e) => {
+      e.preventDefault();
+      undoTarget?.onRedo();
+      return true;
+    },
+    keyCodes: [
+      reg.createSerializedKey(K.Z, [M.Control, M.Shift]),
+      reg.createSerializedKey(K.Z, [M.Meta, M.Shift]),
+      reg.createSerializedKey(K.Y, [M.Control]),
+    ],
+  });
+  const menu = Blockly.ContextMenuRegistry.registry;
+  for (const [id, label, fn, weight] of [
+    ['undoWorkspace', 'UNDO', () => undoTarget?.onUndo(), 1],
+    ['redoWorkspace', 'REDO', () => undoTarget?.onRedo(), 2],
+  ] as const) {
+    if (menu.getItem(id)) menu.unregister(id);
+    menu.register({
+      id,
+      displayText: () => Blockly.Msg[label] ?? label,
+      preconditionFn: () => 'enabled',
+      callback: () => fn(),
+      scopeType: Blockly.ContextMenuRegistry.ScopeType.WORKSPACE,
+      weight,
+    });
+  }
+}
+
+// ---- registration ---------------------------------------------------------------------------------
+
+let done = false;
+let theme: Blockly.Theme | null = null;
+
+/** Registers fields, mutators, checker, shortcuts and every block type of the catalog (once). */
+export function registerCatalog(c: Catalog): Blockly.Theme {
+  if (!done) {
+    done = true;
+    registerFields();
+    Blockly.Extensions.registerMutator('ev3_call_mutator', callMutator);
+    Blockly.Extensions.registerMutator('ev3_unsupported_mutator', unsupportedMutator);
+    Blockly.registry.register(Blockly.registry.Type.CONNECTION_CHECKER, 'ev3_checker', Ev3ConnectionChecker, true);
+    registerUndo();
+  }
+  for (const d of c.blocks) {
+    const type = d.type as string;
+    Blockly.Blocks[type] = {
+      init(this: Blockly.Block) {
+        const def = defs.get(type) ?? d;
+        this.jsonInit(def);
+      },
+    };
+  }
+  if (!theme) {
+    theme = Blockly.Theme.defineTheme('ev3studio', {
+      name: 'ev3studio',
+      base: Blockly.Themes.Classic,
+      blockStyles: c.styles as unknown as { [k: string]: Blockly.Theme.BlockStyle },
+      categoryStyles: Object.fromEntries(c.categories.map((cat) => [cat.id, { colour: cat.colour }])),
+      componentStyles: {
+        workspaceBackgroundColour: '#f7f9fc',
+        toolboxBackgroundColour: '#ffffff',
+        toolboxForegroundColour: '#1f2933',
+        flyoutBackgroundColour: '#eaeef4',
+        flyoutForegroundColour: '#1f2933',
+        flyoutOpacity: 0.96,
+        scrollbarColour: '#bcc5d3',
+        scrollbarOpacity: 0.8,
+        insertionMarkerColour: '#000000',
+        insertionMarkerOpacity: 0.2,
+        cursorColour: '#ff9f1a',
+      },
+      fontStyle: { family: "system-ui, -apple-system, 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif", weight: '600', size: 12 },
+      startHats: false,
+    });
+  }
+  return theme;
+}

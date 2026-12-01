@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- EV3 Studio app icon: an original friendly robot head with a pixel smile (MIT).
+       Desktop icon set: rsvg-convert -w 1024 -h 1024 public/icon.svg -o /tmp/icon.png
+       && npx tauri icon /tmp/icon.png -o src-tauri/icons (then drop android/ios/Square*). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="head" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e2e8f0"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="184" fill="url(#bg)"/>
+  <!-- antenna -->
+  <line x1="512" y1="268" x2="512" y2="200" stroke="#e2e8f0" stroke-width="24" stroke-linecap="round"/>
+  <circle cx="512" cy="182" r="38" fill="#f59e0b"/>
+  <circle cx="500" cy="170" r="12" fill="#fde68a"/>
+  <!-- ears -->
+  <rect x="190" y="420" width="70" height="160" rx="28" fill="#cbd5e1"/>
+  <rect x="764" y="420" width="70" height="160" rx="28" fill="#cbd5e1"/>
+  <!-- head -->
+  <rect x="236" y="262" width="552" height="500" rx="96" fill="url(#head)"/>
+  <!-- screen -->
+  <rect x="296" y="322" width="432" height="270" rx="38" fill="#1f2d27"/>
+  <g fill="#a3e635">
+    <!-- 26 px pixel grid, origin (343, 353) -->
+    <rect x="395" y="405" width="52" height="52"/>
+    <rect x="577" y="405" width="52" height="52"/>
+    <rect x="395" y="483" width="26" height="26"/>
+    <rect x="603" y="483" width="26" height="26"/>
+    <rect x="421" y="509" width="182" height="26"/>
+  </g>
+  <!-- buttons -->
+  <circle cx="412" cy="672" r="30" fill="#94a3b8"/>
+  <rect x="470" y="640" width="84" height="64" rx="20" fill="#f59e0b"/>
+  <circle cx="612" cy="672" r="30" fill="#94a3b8"/>
+</svg>

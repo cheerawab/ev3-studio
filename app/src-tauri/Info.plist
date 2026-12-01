@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the macOS bundle's Info.plist by the Tauri bundler. -->
+<plist version="1.0">
+<dict>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>EV3 Studio 會在區域網路（Wi-Fi）上尋找並連線你的 EV3 主機。EV3 Studio looks for your EV3 brick on the local network (WiFi) and connects to it.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>EV3 Studio 透過藍牙連線你的 EV3 主機。EV3 Studio connects to your EV3 brick over Bluetooth.</string>
+</dict>
+</plist>

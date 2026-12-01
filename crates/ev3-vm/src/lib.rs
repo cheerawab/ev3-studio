@@ -26,6 +26,7 @@ use std::path::PathBuf;
 
 pub use lcd::{Lcd, LCD_BUFFER_SIZE, LCD_HEIGHT, LCD_WIDTH};
 pub use vm::Vm;
+pub use font::{FONT_FILES, FONT_SIZES};
 
 /// Simulator configuration. Every number marked "estimate" has not been measured on a brick.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -37,6 +38,11 @@ pub struct VmConfig {
     /// `brick_font_2011_v1.3-bold.bmp`, `brick_font_LARGE.bmp`, `small_font.bmp`). `None` =
     /// original fallback font with the same cell sizes.
     pub font_dir: Option<PathBuf>,
+    /// Brick font BMP files given as bytes (normal, bold, large, tiny; same format as the files in
+    /// `font_dir`). An empty entry keeps the original fallback font for that size. Takes
+    /// precedence over `font_dir` (the browser/WASM build has no file system).
+    #[serde(default)]
+    pub font_bmps: Option<Vec<Vec<u8>>>,
     /// Seed for the glibc `rand()` emulation used by `RANDOM` (1 = the sequence of the first
     /// program run after the brick booted, because the firmware never calls `srand`).
     pub seed: u64,
@@ -72,6 +78,7 @@ impl Default for VmConfig {
         VmConfig {
             instructions_per_second: 1_000_000.0,
             font_dir: None,
+            font_bmps: None,
             seed: 1,
             motor_types: [MotorType::Large, MotorType::Large, MotorType::Large, MotorType::Large],
             motor_load: 0.0,

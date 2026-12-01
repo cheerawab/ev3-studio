@@ -1,0 +1,158 @@
+<script lang="ts">
+  import { app } from '../lib/state.svelte';
+  import { t } from '../lib/i18n';
+  import { platform } from '../lib/platform';
+  import { brickState } from '../lib/platform/brickState.svelte';
+  import type { BrickInfo } from '../lib/platform/types';
+
+  let { open, onClose }: { open: boolean; onClose: () => void } = $props();
+  const tr = (k: string, a?: Record<string, string | number>) => (app.lang, t(k, a));
+
+  let scanning = $state(false);
+  let busy = $state('');
+  let error = $state('');
+  let found = $state<BrickInfo[]>([]);
+  let scanned = $state(false);
+  let serialPath = $state('');
+
+  const ICON: Record<BrickInfo['kind'], string> = { usb: '🔌', wifi: '📶', serial: '🔵' };
+
+  async function scan() {
+    const b = platform.brick;
+    if (!b) return;
+    scanning = true;
+    error = '';
+    try {
+      found = await b.scan();
+    } catch (e) {
+      error = (e as Error).message;
+    } finally {
+      scanning = false;
+      scanned = true;
+    }
+  }
+
+  async function connect(info: BrickInfo) {
+    const b = platform.brick;
+    if (!b) return;
+    busy = info.id;
+    error = '';
+    try {
+      await b.connect(info);
+    } catch (e) {
+      error = (e as Error).message;
+    } finally {
+      busy = '';
+    }
+  }
+
+  async function disconnect() {
+    error = '';
+    try {
+      await platform.brick?.disconnect();
+    } catch (e) {
+      error = (e as Error).message;
+    }
+  }
+
+  async function stopProgram() {
+    error = '';
+    try {
+      await platform.brick?.stop();
+    } catch (e) {
+      error = (e as Error).message;
+    }
+  }
+
+  $effect(() => {
+    if (open && !scanned && !brickState.connected) void scan();
+  });
+
+  function onKey(e: KeyboardEvent) {
+    if (open && e.key === 'Escape') onClose();
+  }
+</script>
+
+<svelte:window onkeydown={onKey} />
+{#if open}
+  <div class="overlay" role="presentation" onclick={(e) => e.target === e.currentTarget && onClose()}>
+    <div class="dialog" role="dialog" aria-modal="true" aria-label={tr('desktop.brick_title')} data-testid="brick-dialog">
+      <header>
+        <h2>{tr('desktop.brick_title')}</h2>
+        <button class="x" onclick={onClose} aria-label={tr('desktop.close')}>✕</button>
+      </header>
+
+      {#if brickState.connected}
+        <div class="connected">
+          <div class="big">✅ {tr('desktop.connected', { name: brickState.name })}</div>
+          <div class="muted">
+            {#if brickState.firmware}{tr('desktop.firmware', { fw: brickState.firmware })} · {/if}{tr('desktop.battery', { pct: brickState.battery })}
+          </div>
+          <div class="row">
+            <button onclick={stopProgram}>■ {tr('desktop.stop_program')}</button>
+            <button onclick={disconnect}>{tr('desktop.disconnect')}</button>
+          </div>
+        </div>
+      {:else}
+        <div class="row">
+          <button class="primary" onclick={scan} disabled={scanning}>🔍 {tr('desktop.scan')}</button>
+          {#if scanning}<span class="muted">{tr('desktop.scanning')}</span>{/if}
+        </div>
+        {#if found.length}
+          <ul class="list">
+            {#each found as b (b.kind + b.id)}
+              <li>
+                <span class="kind">{ICON[b.kind]} {tr(`desktop.kind_${b.kind}`)}</span>
+                <span class="name">{b.name}</span>
+                {#if b.detail}<span class="muted small">{b.detail}</span>{/if}
+                <button class="primary" disabled={!!busy} onclick={() => connect(b)}>
+                  {busy === b.id ? tr('desktop.connecting') : tr('desktop.connect')}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {:else if scanned && !scanning}
+          <p class="muted">{tr('desktop.none_found')}</p>
+        {/if}
+        <div class="serial">
+          <label for="serial-path">{tr('desktop.serial_path')}</label>
+          <input id="serial-path" bind:value={serialPath} placeholder={tr('desktop.serial_placeholder')} />
+          <button disabled={!serialPath.trim() || !!busy} onclick={() => connect({ kind: 'serial', id: serialPath.trim(), name: serialPath.trim() })}>
+            {tr('desktop.connect')}
+          </button>
+        </div>
+        <ul class="hints">
+          <li>{tr('desktop.hint_usb')}</li>
+          <li>{tr('desktop.hint_wifi')}</li>
+          <li>{tr('desktop.hint_bt')}</li>
+        </ul>
+      {/if}
+      {#each brickState.warnings as w, i (i)}<p class="warn">⚠️ {w}</p>{/each}
+      {#if error}<p class="error">⛔ {error}</p>{/if}
+    </div>
+  </div>
+{/if}
+
+<style>
+  .overlay { position: fixed; inset: 0; background: rgba(20, 28, 40, 0.45); display: grid; place-items: center; z-index: 120; }
+  .dialog { background: #fff; border-radius: 12px; padding: 16px 20px 20px; width: min(560px, 94vw); max-height: 90vh; overflow: auto; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+  header { display: flex; align-items: center; margin-bottom: 10px; }
+  h2 { margin: 0; font-size: 20px; flex: 1; }
+  .x { border: 0; background: none; font-size: 18px; cursor: pointer; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  button { border: 1px solid var(--border); border-radius: 8px; padding: 7px 14px; background: #f3f5f9; cursor: pointer; font-size: 14px; min-height: 36px; }
+  button.primary { background: var(--accent); border-color: var(--accent); font-weight: 700; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+  .kind { white-space: nowrap; font-size: 13px; }
+  .name { font-weight: 700; flex: 1; }
+  .serial { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 13px; }
+  .serial input { flex: 1; min-width: 160px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
+  .hints { font-size: 12.5px; color: #3e4c59; padding-left: 18px; line-height: 1.55; margin: 12px 0 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .small { font-size: 12px; }
+  .connected .big { font-size: 17px; font-weight: 700; margin: 6px 0; }
+  .error { color: var(--error); font-size: 14px; }
+  .warn { color: #8a5a00; font-size: 13px; }
+</style>

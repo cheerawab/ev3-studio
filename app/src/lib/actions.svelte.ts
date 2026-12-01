@@ -1,0 +1,301 @@
+// Toolbar / keyboard commands of the app shell.
+import { app } from './state.svelte';
+import { core } from './core';
+import { t, setLang } from './i18n';
+import { platform } from './platform';
+import { sim } from './sim/controller.svelte';
+import {
+  loadProgram, setMode, undo, redo, canonicalSource, analyzeNow, showDiagnostics, perf, onLangChanged,
+} from './doc.svelte';
+import type { Lang, Layout, Ports, Sidecar } from './types';
+import { EXAMPLES } from './examples';
+import { askConfirm } from './dialog';
+
+export const ui = $state({
+  examplesOpen: false,
+  settingsOpen: false,
+  brickOpen: false,
+  diagnosticsOpen: true,
+  toast: null as null | { text: string; kind: 'info' | 'ok' | 'error' },
+  busy: '' as string,
+});
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+export function toast(text: string, kind: 'info' | 'ok' | 'error' = 'info'): void {
+  ui.toast = { text, kind };
+  app.status = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (ui.toast = null), kind === 'error' ? 6000 : 3500);
+}
+
+/** File name without folders and extension(s). */
+export function stem(name: string): string {
+  return name.replace(/^.*[\\/]/, '').replace(/\.layout\.json$/i, '').replace(/\.(ev3s|ev3|rbf|txt)$/i, '');
+}
+
+/** Program/folder name accepted by the brick (ASCII letters, digits, _ and -, at most 31 chars). */
+export function brickName(name: string): string {
+  const s = stem(name)
+    .normalize('NFKD')
+    .replace(/[^A-Za-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 31);
+  return s || 'Program';
+}
+
+async function confirmDiscard(): Promise<boolean> {
+  return !app.dirty || (await askConfirm(t('msg.discard_changes')));
+}
+
+function sidecarJson(): string {
+  const s: Sidecar = { version: 1, ports: $state.snapshot(app.ports) as Ports, layout: $state.snapshot(app.layout) as Layout };
+  return JSON.stringify(s, null, 2) + '\n';
+}
+
+function parseSidecar(text: string | null): Sidecar | null {
+  if (!text) return null;
+  try {
+    const s = JSON.parse(text) as Sidecar;
+    return s && typeof s === 'object' ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function newProgram(): Promise<void> {
+  if (!(await confirmDiscard())) return;
+  sim.stop();
+  loadProgram('', { fileName: t('file.untitled') + '.ev3s', ports: { motors: ['none', 'none', 'none', 'none'], sensors: ['none', 'none', 'none', 'none'] } });
+  toast(t('msg.new_program'));
+}
+
+export async function openExample(id: string): Promise<void> {
+  const ex = EXAMPLES.find((e) => e.id === id);
+  if (!ex || !(await confirmDiscard())) return;
+  sim.stop();
+  const ms = loadProgram(ex.source, { fileName: `${ex.id}.ev3s` });
+  ui.examplesOpen = false;
+  toast(t('msg.opened', { name: `${ex.id}.ev3s`, ms: ms.toFixed(0) }), 'ok');
+}
+
+export async function openFile(): Promise<void> {
+  if (!(await confirmDiscard())) return;
+  let f;
+  try {
+    f = await platform.openFile();
+  } catch (e) {
+    toast(t('msg.open_failed', { err: String(e) }), 'error');
+    return;
+  }
+  if (!f) return;
+  sim.stop();
+  if (/\.ev3$/i.test(f.name)) {
+    const r = core.importEv3(f.bytes);
+    if (r.error || r.text === undefined) {
+      toast(t('msg.import_failed', { err: r.error ?? '?' }), 'error');
+      return;
+    }
+    const ms = loadProgram(r.text, { fileName: `${stem(f.name)}.ev3s` });
+    toast(t('msg.imported', { name: f.name, n: r.warnings.length, ms: ms.toFixed(0) }), r.warnings.length ? 'info' : 'ok');
+    if (r.warnings.length) console.warn('EV3-G import warnings', r.warnings);
+    return;
+  }
+  const text = new TextDecoder('utf-8').decode(f.bytes).replace(/^﻿/, '').replace(/\r\n/g, '\n');
+  const side = parseSidecar(f.sidecar);
+  const ms = loadProgram(text, { fileName: f.name, filePath: f.path, layout: side?.layout ?? null, ports: side?.ports ?? null });
+  toast(t('msg.opened', { name: f.name, ms: ms.toFixed(0) }), 'ok');
+}
+
+export async function save(saveAs = false): Promise<void> {
+  const text = canonicalSource();
+  try {
+    const r = await platform.saveText(app.fileName, app.filePath, text, sidecarJson(), saveAs);
+    if (!r) return;
+    app.fileName = r.name;
+    app.filePath = r.path;
+    app.dirty = false;
+    toast(t('msg.saved', { name: r.name }), 'ok');
+  } catch (e) {
+    toast(t('msg.save_failed', { err: String(e) }), 'error');
+  }
+}
+
+/** Compiles app.source; shows errors. Returns the .rbf bytes or null. */
+export function compileNow(): Uint8Array | null {
+  const r = core.compile(app.source, app.lang);
+  perf.compileMs = r.ms;
+  if (!r.ok || !r.rbf) {
+    showDiagnostics(r.diagnostics);
+    ui.diagnosticsOpen = true;
+    toast(t('msg.compile_errors', { n: r.diagnostics.filter((d) => d.severity === 'error').length }), 'error');
+    return null;
+  }
+  return r.rbf;
+}
+
+export async function compileRbf(): Promise<void> {
+  const rbf = compileNow();
+  if (!rbf) return;
+  const name = `${brickName(app.fileName)}.rbf`;
+  try {
+    const p = await platform.saveBinary(name, rbf, 'rbf');
+    if (p) toast(t('msg.compiled', { name: p, bytes: rbf.length, ms: perf.compileMs.toFixed(1) }), 'ok');
+  } catch (e) {
+    toast(t('msg.save_failed', { err: String(e) }), 'error');
+  }
+}
+
+export async function exportEv3(): Promise<void> {
+  const title = stem(app.fileName) || 'Project';
+  const r = core.exportEv3(app.source, title, app.lang);
+  if (!r.ok || !r.bytes) {
+    if (r.diagnostics.some((d) => d.severity === 'error')) {
+      analyzeNow();
+      ui.diagnosticsOpen = true;
+    }
+    toast(t('msg.export_failed', { err: r.error ?? t('msg.has_errors') }), 'error');
+    return;
+  }
+  try {
+    const p = await platform.saveBinary(`${brickName(app.fileName)}.ev3`, r.bytes, 'ev3');
+    if (!p) return;
+    const warn = r.warnings.length ? ' ' + t('msg.export_warnings', { n: r.warnings.length }) : '';
+    toast(t('msg.exported', { name: p, blocks: r.blockCount }) + warn, r.warnings.length ? 'info' : 'ok');
+    if (r.warnings.length) console.warn('EV3-G export warnings', r.warnings);
+  } catch (e) {
+    toast(t('msg.save_failed', { err: String(e) }), 'error');
+  }
+}
+
+export async function saveToSd(): Promise<void> {
+  const rbf = compileNow();
+  if (!rbf) return;
+  const name = brickName(app.fileName);
+  try {
+    const p = await platform.saveToSdFolder(name, name, rbf);
+    if (p) toast(t('msg.saved_sd', { path: p }), 'ok');
+  } catch (e) {
+    toast(t('msg.save_failed', { err: String(e) }), 'error');
+  }
+}
+
+export function connectBrick(): void {
+  if (!platform.brick) {
+    toast(t('msg.needs_desktop'), 'info');
+    return;
+  }
+  ui.brickOpen = true;
+}
+
+export async function downloadAndRun(): Promise<void> {
+  const brick = platform.brick;
+  if (!brick) {
+    toast(t('msg.needs_desktop'), 'info');
+    return;
+  }
+  const rbf = compileNow();
+  if (!rbf) return;
+  const st = await brick.status().catch(() => ({ connected: false }));
+  if (!st.connected) {
+    ui.brickOpen = true;
+    toast(t('msg.connect_first'), 'info');
+    return;
+  }
+  const name = brickName(app.fileName);
+  ui.busy = t('msg.downloading');
+  try {
+    const path = await brick.downloadAndRun(name, name, rbf, true);
+    toast(t('msg.downloaded', { path }), 'ok');
+  } catch (e) {
+    toast(t('msg.download_failed', { err: String(e) }), 'error');
+  } finally {
+    ui.busy = '';
+  }
+}
+
+export function simulate(): void {
+  const rbf = compileNow();
+  if (!rbf) return;
+  sim.start(rbf, brickName(app.fileName));
+  toast(t('msg.sim_started', { ms: perf.compileMs.toFixed(1) }), 'ok');
+}
+
+export function stopSim(): void {
+  sim.stop();
+}
+
+export { undo, redo, setMode };
+
+export function changeLang(l: Lang): void {
+  app.lang = l;
+  setLang(l);
+  document.documentElement.lang = l;
+  app.status = '';
+  onLangChanged();
+  saveSettings();
+}
+
+// ---- settings persistence ------------------------------------------------------------------
+
+function b64(u: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function unb64(s: string): Uint8Array {
+  const bin = atob(s);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+
+export function saveSettings(): void {
+  try {
+    localStorage.setItem(
+      'ev3studio.settings',
+      JSON.stringify({
+        lang: app.lang,
+        lcdScale: app.settings.lcdScale,
+        sound: app.settings.sound,
+        fonts: app.settings.fontBmps.map((f) => (f ? b64(f) : null)),
+      }),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadSettings(): void {
+  try {
+    const s = JSON.parse(localStorage.getItem('ev3studio.settings') ?? 'null');
+    if (!s) return;
+    if (s.lang === 'en' || s.lang === 'zh-Hant') {
+      app.lang = s.lang;
+      setLang(s.lang);
+      document.documentElement.lang = s.lang;
+    }
+    if (typeof s.lcdScale === 'number') app.settings.lcdScale = s.lcdScale;
+    if (typeof s.sound === 'boolean') app.settings.sound = s.sound;
+    if (Array.isArray(s.fonts)) app.settings.fontBmps = s.fonts.map((f: string | null) => (f ? unb64(f) : null));
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function pickFonts(): Promise<void> {
+  const f = await platform.pickFontFiles();
+  if (!f) return;
+  const n = f.filter(Boolean).length;
+  if (n === 0) {
+    toast(t('msg.fonts_none'), 'error');
+    return;
+  }
+  app.settings.fontBmps = f.map((x, i) => x ?? app.settings.fontBmps[i]);
+  saveSettings();
+  toast(t('msg.fonts_loaded', { n }), 'ok');
+}
+
+export function clearFonts(): void {
+  app.settings.fontBmps = [null, null, null, null];
+  saveSettings();
+}

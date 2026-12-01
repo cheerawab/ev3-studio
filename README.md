@@ -1,0 +1,112 @@
+# EV3 Studio
+
+給 LEGO MINDSTORMS EV3 用的程式編輯器：比 EV3 Lab (EV3-G) 更快、更好懂。用 Rust 寫成，有桌面版（Windows / macOS）和瀏覽器版。
+
+> EV3 Studio 和 LEGO 集團沒有關係。LEGO、MINDSTORMS 是 LEGO 集團的商標。
+
+![主畫面（截圖待補）](docs/screenshots/main.png)
+
+## 特色
+
+- **積木 ⇄ 文字 雙向切換**：像 Scratch 一樣的積木（中文句子：「馬達 B 以 50% 功率轉 1 圈」），也可以直接打字（類似 Python 的 `.ev3s` 語言）。兩邊隨時互轉，也可以並排同時看。
+- **內建模擬器**：不用主機也能試程式。模擬器執行的是和主機完全相同的 `.rbf` 程式碼，螢幕每秒最多更新 10 次（和真的主機一樣）。可以用滑鼠或手指轉馬達、按觸碰感測器、調顏色和距離。
+- **兩種送到主機的方法**：
+  1. 直接編譯成 `.rbf`，用 USB / WiFi / 藍牙下載到主機執行（桌面版），或存到 SD 卡資料夾；
+  2. 匯出 `.ev3` 專案，可以用 EV3 Lab (EV3-G 1.4.5) 開啟。
+- **錯誤看得懂**：錯誤訊息是中文，積木上會出現紅色標記，文字裡會畫紅色底線。
+- **範例**：哈囉 EV3、觸碰開馬達、小恐龍跳仙人掌、釣魚對決，一鍵打開。
+
+![積木與文字並排（截圖待補）](docs/screenshots/split.png)
+![模擬器與連接埠面板（截圖待補）](docs/screenshots/simulator.png)
+
+## 使用方式
+
+### 瀏覽器版（不用安裝）
+需要 Node.js 20 以上、Rust（含 `wasm32-unknown-unknown` target）和 `wasm-pack`。
+
+```sh
+cd app
+npm install
+npm run dev:web      # 開啟 http://localhost:5178
+```
+
+瀏覽器版不能直接連線主機（瀏覽器沒辦法用 USB/WiFi 跟主機溝通），請用「編譯 .rbf」或「存到 SD 卡」。
+
+### 桌面版
+```sh
+cd app
+npm install
+npm run tauri build -- --debug --bundles app     # macOS：產生 .app
+npm run tauri build                              # Windows：產生安裝程式（nsis / msi）
+```
+
+### 快速鍵
+| 動作 | 快速鍵 |
+|---|---|
+| 開啟 / 儲存 / 另存新檔 | Ctrl+O / Ctrl+S / Ctrl+Shift+S（macOS 用 ⌘） |
+| 匯出 .ev3 / 編譯 .rbf | Ctrl+E / Ctrl+B |
+| 模擬 / 停止 | F5 / Shift+F5 |
+| 下載並執行（桌面版） | F6 |
+| 復原 / 重做（積木和文字共用） | Ctrl+Z / Ctrl+Shift+Z 或 Ctrl+Y |
+
+### 檔案
+- `程式.ev3s`：程式本身（文字，固定格式）。
+- `程式.ev3s.layout.json`：積木的位置和連接埠設定（可有可無）。
+- 開啟 `.ev3`（EV3 Lab 專案）會自動轉成 EV3 Studio 程式。
+
+### 主機字型
+模擬器內建一套 EV3 Studio 自己畫的像素字型。如果你有 EV3 主機的字型檔（`brick_font_2011_v1.3-regular.bmp` 等四個 .bmp），可以在「設定 → 主機字型」選擇，模擬器的字就會和主機一模一樣。
+
+## 給開發者
+- 架構：`docs/ARCHITECTURE.md`；文字語言：`docs/LANGUAGE.md`；已驗證的事實：`docs/VERIFIED.md`；進度：`STATUS.md`。
+- Rust：`cargo test --workspace`、`cargo clippy --workspace --all-targets`。
+- 前端（`app/`）：`npm run check`、`npm run test`、`npm run build`、`npx playwright test`（headless；第一次先執行 `npx playwright install chromium`）。
+- 沒有主機也能試連線流程：`EV3_STUDIO_MOCK_BRICK=1` 啟動桌面版，搜尋時會出現一台模擬主機。
+- 授權：MIT（見 `LICENSE`）。
+
+---
+
+# EV3 Studio (English)
+
+A programming environment for LEGO MINDSTORMS EV3 that is faster and easier to understand than
+EV3 Lab (EV3-G). Written in Rust; desktop app (Windows / macOS) and a browser version.
+
+> EV3 Studio is not affiliated with the LEGO Group. LEGO and MINDSTORMS are trademarks of the LEGO Group.
+
+![Main window (screenshot to come)](docs/screenshots/main.png)
+
+## Features
+- **Blocks ⇄ text, both ways**: Scratch-like blocks with plain sentences, or a small Python-like
+  text language (`.ev3s`). Switch at any time or use the split view.
+- **Built-in simulator** that runs exactly the `.rbf` bytecode the brick runs (LCD pushed at most
+  10 times per second like the brick). Turn motors by hand, press touch sensors, set colours and
+  distances – with mouse or touch.
+- **Two ways onto the brick**: compile to `.rbf` and download via USB / WiFi / Bluetooth (desktop
+  app) or save into an SD-card folder; or export a `.ev3` project that EV3 Lab (EV3-G 1.4.5) opens.
+- **Readable errors** in Traditional Chinese or English, red badges on blocks, underlines in text.
+- **Examples**: Hello EV3, touch drives a motor, dino jump, fish duel – one click each.
+
+## Running
+Browser build (needs Node.js 20+, Rust with the `wasm32-unknown-unknown` target and `wasm-pack`):
+`cd app && npm install && npm run dev:web`, then open http://localhost:5178. The browser cannot
+talk to a brick; use "Compile .rbf" or "Save to SD card".
+
+Desktop build: `cd app && npm install && npm run tauri build -- --debug --bundles app` (macOS
+`.app`); `npm run tauri build` on Windows (installer).
+
+Shortcuts: Ctrl/⌘+O open, +S save, +Shift+S save as, +E export .ev3, +B compile .rbf, F5 simulate,
+Shift+F5 stop, F6 download & run (desktop), Ctrl/⌘+Z undo, +Shift+Z / Ctrl+Y redo (one history for
+blocks and text).
+
+Files: `name.ev3s` (the program, canonical text), optional `name.ev3s.layout.json` (block positions
+and port setup). Opening a `.ev3` imports an EV3 Lab project.
+
+Brick fonts: the simulator ships its own original pixel fonts. If you have the brick's font files
+(four `.bmp`), choose them in Settings → Brick fonts for pixel-exact text.
+
+## Developers
+Architecture `docs/ARCHITECTURE.md`, language `docs/LANGUAGE.md`, verified facts
+`docs/VERIFIED.md`, progress `STATUS.md`. Tests: `cargo test --workspace`,
+`cargo clippy --workspace --all-targets`; in `app/`: `npm run check`, `npm run test`,
+`npm run build`, `npx playwright test` (headless; run `npx playwright install chromium` once).
+`EV3_STUDIO_MOCK_BRICK=1` makes the desktop app list a simulated brick. License: MIT.

@@ -1,4 +1,4 @@
-# EV3 Studio – architecture (Stage A: Rust core)
+# EV3 Studio – architecture
 
 ```
            text (.ev3s)                    EV3-G project (.ev3)
@@ -26,6 +26,9 @@
 | `ev3-ev3g` | IR → `.ev3` zip (EV3-G 1.4.5), `.ev3` → IR, structural validator (port of check.py) | ev3-ir, zip, roxmltree |
 | `ev3-link` | system/direct commands, USB HID / WiFi / serial transports, mock brick, SD-folder save | (hidapi optional) |
 | `ev3s` | CLI: `check fmt build run-sim export-ev3 import-ev3 disasm upload` | all |
+| `ev3-blocks` | block catalog (72 block types, categories, colours, zh-Hant/en labels and hover help), IR ⇄ Blockly workspace JSON, span → node lookup, port inference (crates/ev3-blocks/README.md) | ev3-ir, serde_json |
+| `ev3-wasm` | WASM core of the GUI (wasm-bindgen): check / fmt / text⇄blocks / compile / simulate / export-ev3 / import-ev3 (crates/ev3-wasm/README.md) | all core crates |
+| `app/src-tauri` (`ev3-studio-app`) | Tauri 2 desktop shell: native dialogs, files + sidecar, SD-card folder, brick fonts, brick connection (USB/WiFi/serial, mock brick with `EV3_STUDIO_MOCK_BRICK=1`) | tauri, ev3-link (usb), ev3-vm |
 
 No global state anywhere; all public data types are `serde` types so the Tauri GUI can pass
 them to the web UI.
@@ -121,3 +124,69 @@ Every exported program is run through the validator (port of check.py) in tests.
 Firmware notes that shaped the code: `UI_DRAW(UPDATE)` resets the font to NORMAL (cUiUpdateLcd), so
 the compiler emits `SELECT_FONT` before every `TEXT`; `ARRAY_READ` out of range ends the program;
 unconnected sensor ports read NaN (a touch test `NaN > 0.5` is false).
+
+# Stage B: the GUI (`app/`)
+
+```
+ app/ (Svelte 5 + TypeScript + Vite, port 5178)                       app/src-tauri (Tauri 2, desktop only)
+ ┌───────────────────────────────────────────────────────────┐        ┌─────────────────────────────────┐
+ │ Toolbar · Blocks (Blockly zelos) | Text (CodeMirror 6)     │        │ commands: open/save dialogs,     │
+ │ Diagnostics · Simulator (LCD canvas, buttons, LED)         │ invoke │ SD-card folder, font files,      │
+ │ Port panel (motor dials, sensor controls)                  │◄──────►│ brick scan/connect/download/run  │
+ │            │ lib/doc.svelte.ts (sync + undo history)       │        │ (ev3-link: USB HID/WiFi/serial)  │
+ │            ▼                                                │        └─────────────────────────────────┘
+ │ lib/core.ts ──► WASM: crates/ev3-wasm (wasm-bindgen)        │
+ │                  ├ ev3-lang (parse/check/format)            │
+ │                  ├ ev3-blocks (IR <-> Blockly JSON, catalog)│
+ │                  ├ ev3-compiler (.rbf)  ├ ev3-ev3g (.ev3)   │
+ │                  └ ev3-vm (simulator, real time via rAF)    │
+ └───────────────────────────────────────────────────────────┘
+```
+
+* **One core for both targets.** The browser build and the Tauri webview run the same frontend and
+  the same WASM core (`crates/ev3-wasm`, built by `npm run wasm` with `wasm-pack --target web`).
+  Tauri adds only native I/O (`app/src/lib/platform/tauri.ts` ⇄ `app/src-tauri`); the browser
+  implementation (`platform/browser.ts`) uses file inputs/downloads and the File System Access
+  API where available. Brick buttons show "需要桌面版" in the browser.
+* **Simulator** = `ev3-vm` in WASM on the UI thread: every animation frame runs the VM up to the
+  wall-clock time (advance clamped per frame, paused in hidden tabs); the LCD canvas is redrawn
+  only when the VM pushed a new frame (≤ 10 fps, brick behaviour), nearest-neighbour scaled.
+  (Decision: WASM also in Tauri instead of a Rust thread – one code path, no IPC per frame.)
+* **Source of truth = the text** (`app.source`, canonical `.ev3s`). Block edits →
+  `ev3_blocks::blocks_to_program` → `ev3_lang::print` → text. Text edits → parse; the block
+  workspace is rebuilt from the IR (`program_to_blocks`) when it becomes visible (mode switch,
+  split view after a pause) and the text parses. Blockly ids are `b<IR id>` after a rebuild;
+  `blocks_to_text` returns the IR-id → Blockly-id map.
+* **Diagnostics on blocks**: the text is checked (spans), `ev3_blocks::node_at_span` finds the IR
+  node (pre-order id), the id map gives the Blockly block, which gets a red badge. Block-level
+  problems (empty inputs, loose blocks) come from `blocks_to_program` with Blockly ids.
+* **Undo/redo** across blocks and text: one history of text snapshots (+ layout)
+  (`app/src/lib/history.ts`); block edits commit immediately, typing after an 0.8 s pause.
+  Blockly's and CodeMirror's own undo stacks are not used.
+* **Files**: `name.ev3s` (canonical text, formatted on save) + optional sidecar
+  `name.ev3s.layout.json` `{version: 1, ports, layout: {stacks: {"main"|"vars"|"thread:<n>"|"def:<name>": {x, y}}}}`.
+  In the browser the sidecar is kept in localStorage under the file name. Opening `.ev3` imports it
+  (`ev3_ev3g::import_ev3`). The current work is autosaved to localStorage.
+* **Ports**: the port panel edits `app.ports` (motors A–D, sensors 1–4); toolbox blocks default to
+  those ports; the simulator attaches the matching devices. Opening a file without a sidecar infers
+  the ports from the program (`ev3_blocks::infer_ports`).
+* **i18n**: `app/src/lib/i18n/{core,blocks,sim,desktop}.ts` (zh-Hant first, English); block labels
+  and tooltips come from the Rust catalog; diagnostics are rendered by the Rust i18n table.
+* **Incremental block updates** (`app/src/lib/blockly/patch.ts`): a text → blocks sync compares
+  the current workspace with the new document by structural hashes (ids ignored), keeps equal
+  subtrees, patches fields/literals in place and replaces only the changed part of a statement
+  chain (common prefix/suffix). Fishing (405 blocks): full rebuild ≈ 60 ms (production build),
+  a small edit ≈ 10 ms. Ids of the new document are translated to the kept blocks (alias map).
+* **Frontend modules** (`app/src`): `lib/state.svelte.ts` (global state), `lib/doc.svelte.ts`
+  (sync, history, diagnostics, performance numbers), `lib/actions.svelte.ts` (toolbar commands,
+  settings), `lib/core.ts` (WASM wrapper), `lib/editor/*` (CodeMirror: stream language,
+  completions, lint), `lib/blockly/*` (catalog helpers, custom fields `field_ev3_var` /
+  `field_ev3_dropdown`, call/unsupported mutators, permissive connection checker, flyouts,
+  editor class, patcher), `lib/sim/*` (controller, LCD scaling, LED patterns, sensor values,
+  WebAudio tones), `lib/platform/*` (browser / Tauri), `components/*` (Svelte 5 UI).
+* **Test hooks** for Playwright: `window.__ev3perf` (timings), `window.__ev3sim` (simulator
+  state + statistics), `window.__ev3test` (current text, text of the block workspace, format),
+  `window.__ev3blocks` (block editor).
+* Blockly's media (sprites/sounds) is copied from `node_modules` to `public/blockly-media` by
+  `npm run media` (part of `dev:web` / `build`); nothing is loaded from the network at runtime.
+* Interfaces between the parts: `docs/STAGE_B_CONTRACTS.md`.

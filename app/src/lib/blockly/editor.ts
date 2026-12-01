@@ -1,0 +1,382 @@
+// The block editor (contract: docs/STAGE_B_CONTRACTS.md "Block editor"): Blockly with the zelos
+// renderer and the EV3 catalog from ev3-blocks. The app shell drives it (load/save/diagnostics);
+// conversion to and from the IR happens in Rust (WASM).
+import * as Blockly from 'blockly/core';
+import * as ZhHant from 'blockly/msg/zh-hant';
+import * as En from 'blockly/msg/en';
+import type { BlocksDoc, Diag, Lang, Ports } from '../types';
+import { t } from '../i18n';
+import { askText } from '../dialog';
+import { localizedDefinitions, toolboxJson, parseParams, validName, type Catalog, type Json, type ToolboxBlock } from './catalog';
+import { registerCatalog, setDefinitions, setUndoTarget, withPermissiveChecks, shadowFor, type CallParam } from './register';
+import { declaredVariables, DECL_KINDS, type VarKind } from './fields';
+import { Patcher } from './patch';
+
+export interface BlocksEditorOptions {
+  catalog: unknown;
+  lang: Lang;
+  ports: Ports;
+  /** After a user edit that may change the program (debounced); never after load(). */
+  onChange(doc: BlocksDoc): void;
+  onUndo(): void;
+  onRedo(): void;
+}
+
+const LOCALES: Record<Lang, Record<string, string>> = {
+  'zh-Hant': ZhHant as unknown as Record<string, string>,
+  en: En as unknown as Record<string, string>,
+};
+
+const DECL_TYPE: Record<VarKind, string> = {
+  number: 'ev3_decl_number',
+  text: 'ev3_decl_text',
+  bool: 'ev3_decl_bool',
+  list: 'ev3_decl_list',
+};
+
+type CallBlock = Blockly.BlockSvg & { ev3Call?: { name: string; params: CallParam[] }; loadExtraState(s: unknown): void };
+
+export class BlocksEditor {
+  readonly workspace: Blockly.WorkspaceSvg;
+  private catalog: Catalog;
+  private lang: Lang;
+  private ports: Ports;
+  private opts: BlocksEditorOptions;
+  private meta: { name: string; trailing_comments: string[] } = { name: 'Program', trailing_comments: [] };
+  private loading = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private warned = new Set<Blockly.BlockSvg>();
+  private loadedOnce = false;
+  /** Duration of the last load() in ms and whether it was incremental. */
+  lastLoadMs = 0;
+  lastLoadIncremental = false;
+  /** Ids of the last loaded document -> ids of the blocks showing them (incremental loads keep
+   * existing blocks). Cleared when the user edits (the shell then uses the workspace's own ids). */
+  private alias = new Map<string, string>();
+
+  constructor(el: HTMLElement, opts: BlocksEditorOptions) {
+    this.opts = opts;
+    this.catalog = opts.catalog as Catalog;
+    this.lang = opts.lang;
+    this.ports = opts.ports;
+    Blockly.setLocale(LOCALES[this.lang]);
+    setDefinitions(localizedDefinitions(this.catalog, this.lang));
+    const theme = registerCatalog(this.catalog);
+    Blockly.dialog.setPrompt((msg, def, cb) => {
+      void askText(msg, def).then(cb);
+    });
+    this.workspace = Blockly.inject(el, {
+      renderer: 'zelos',
+      theme,
+      toolbox: toolboxJson(this.catalog, this.lang, this.ports) as unknown as Blockly.utils.toolbox.ToolboxDefinition,
+      media: './blockly-media/',
+      sounds: true,
+      trashcan: true,
+      grid: { spacing: 24, length: 2, colour: '#dde3ec', snap: false },
+      zoom: { controls: true, wheel: false, startScale: 0.72, maxScale: 2, minScale: 0.3, scaleSpeed: 1.15, pinch: true },
+      move: { scrollbars: true, drag: true, wheel: true },
+      plugins: { connectionChecker: 'ev3_checker' },
+    });
+    this.workspace.MAX_UNDO = 0;
+    this.workspace.registerToolboxCategoryCallback('EV3_VARIABLES', () => this.variablesFlyout() as unknown as Blockly.utils.toolbox.FlyoutDefinition);
+    this.workspace.registerToolboxCategoryCallback('EV3_MYBLOCKS', () => this.myBlocksFlyout() as unknown as Blockly.utils.toolbox.FlyoutDefinition);
+    for (const k of ['number', 'text', 'bool', 'list'] as VarKind[]) {
+      this.workspace.registerButtonCallback(`EV3_NEW_${k.toUpperCase()}`, () => void this.newVariable(k));
+    }
+    this.workspace.registerButtonCallback('EV3_NEW_BLOCK', () => void this.newMyBlock());
+    this.workspace.addChangeListener((e) => this.onEvent(e));
+    setUndoTarget({ onUndo: () => this.opts.onUndo(), onRedo: () => this.opts.onRedo() });
+  }
+
+  // ---- contract ----------------------------------------------------------------------------------
+
+  /**
+   * Shows `doc`. With `incremental`, only the blocks that differ are replaced (much faster for a
+   * small text edit in a large program); otherwise the workspace is rebuilt.
+   */
+  load(doc: BlocksDoc, incremental = false): void {
+    const t0 = performance.now();
+    const ws = this.workspace;
+    const keepView = this.loadedOnce;
+    const sx = ws.scrollX;
+    const sy = ws.scrollY;
+    this.meta = { name: doc.name, trailing_comments: [...(doc.trailing_comments ?? [])] };
+    this.loading = true;
+    clearTimeout(this.timer);
+    this.warned.clear();
+    this.alias.clear();
+    let done = false;
+    Blockly.Events.disable();
+    try {
+      ws.setResizesEnabled(false);
+      if (incremental && this.loadedOnce && ws.getTopBlocks(false).length) {
+        try {
+          const before = Blockly.serialization.workspaces.save(ws) as { blocks?: { blocks?: Blockly.serialization.blocks.State[] } };
+          const after = (doc.workspace ?? {}) as { blocks?: { blocks?: Blockly.serialization.blocks.State[] } };
+          const p = new Patcher(ws);
+          withPermissiveChecks(() => p.patchWorkspace(before.blocks?.blocks ?? [], after.blocks?.blocks ?? []));
+          this.alias = p.alias;
+          done = true;
+        } catch (e) {
+          console.warn('incremental block update failed, rebuilding', e);
+          this.alias.clear();
+        }
+      }
+      if (!done) {
+        ws.clear();
+        withPermissiveChecks(() =>
+          Blockly.serialization.workspaces.load((doc.workspace ?? {}) as Parameters<typeof Blockly.serialization.workspaces.load>[0], ws, { recordUndo: false }),
+        );
+      }
+    } finally {
+      ws.setResizesEnabled(true);
+      Blockly.Events.enable();
+      this.loading = false;
+    }
+    if (keepView) ws.scroll(sx, sy);
+    else this.resetView();
+    this.loadedOnce = true;
+    this.lastLoadIncremental = done;
+    this.lastLoadMs = performance.now() - t0;
+  }
+
+  private resolve(id: string): Blockly.BlockSvg | null {
+    let b = this.workspace.getBlockById(this.alias.get(id) ?? id) as Blockly.BlockSvg | null;
+    while (b && b.isShadow()) b = b.getParent() as Blockly.BlockSvg | null;
+    return b;
+  }
+
+  save(): BlocksDoc {
+    return {
+      name: this.meta.name,
+      trailing_comments: [...this.meta.trailing_comments],
+      workspace: Blockly.serialization.workspaces.save(this.workspace),
+    };
+  }
+
+  setDiagnostics(diags: Diag[]): void {
+    const byBlock = new Map<Blockly.BlockSvg, string[]>();
+    for (const d of diags) {
+      if (!d.blockId) continue;
+      const b = this.resolve(d.blockId);
+      if (!b) continue;
+      const list = byBlock.get(b) ?? [];
+      list.push((d.severity === 'error' ? '⛔ ' : '⚠️ ') + d.message);
+      byBlock.set(b, list);
+    }
+    Blockly.Events.disable();
+    try {
+      for (const b of this.warned) {
+        if (b.isDisposed() || byBlock.has(b)) continue;
+        b.setWarningText(null, 'ev3');
+        b.removeClass('ev3-error');
+      }
+      this.warned.clear();
+      for (const [b, msgs] of byBlock) {
+        b.setWarningText(msgs.join('\n'), 'ev3');
+        b.addClass('ev3-error');
+        this.warned.add(b);
+      }
+    } finally {
+      Blockly.Events.enable();
+    }
+  }
+
+  setLang(lang: Lang): void {
+    if (lang === this.lang) return;
+    this.lang = lang;
+    Blockly.setLocale(LOCALES[lang]);
+    setDefinitions(localizedDefinitions(this.catalog, lang));
+    this.workspace.updateToolbox(toolboxJson(this.catalog, lang, this.ports) as unknown as Blockly.utils.toolbox.ToolboxDefinition);
+    // re-create the blocks so their labels use the new language
+    this.load(this.save());
+  }
+
+  setPorts(ports: Ports): void {
+    this.ports = { motors: [...ports.motors], sensors: [...ports.sensors] } as Ports;
+    this.workspace.updateToolbox(toolboxJson(this.catalog, this.lang, this.ports) as unknown as Blockly.utils.toolbox.ToolboxDefinition);
+  }
+
+  select(blockId: string): void {
+    const b = this.resolve(blockId);
+    if (!b) return;
+    this.workspace.centerOnBlock(b.id);
+    try {
+      Blockly.common.setSelected(b);
+    } catch {
+      /* selection API differs between versions */
+    }
+  }
+
+  resize(): void {
+    Blockly.svgResize(this.workspace);
+  }
+
+  /** Scrolls so the top-left of the program is visible. */
+  resetView(): void {
+    const ws = this.workspace;
+    Blockly.svgResize(ws);
+    const tops = ws.getTopBlocks(true);
+    if (!tops.length) {
+      ws.scrollCenter();
+      return;
+    }
+    let minX = Infinity;
+    let minY = Infinity;
+    for (const b of tops) {
+      const xy = b.getRelativeToSurfaceXY();
+      minX = Math.min(minX, xy.x);
+      minY = Math.min(minY, xy.y);
+    }
+    const s = ws.scale;
+    ws.scroll(-minX * s + 24, -minY * s + 24);
+  }
+
+  dispose(): void {
+    clearTimeout(this.timer);
+    setUndoTarget(null);
+    this.workspace.dispose();
+  }
+
+  // ---- events -------------------------------------------------------------------------------------
+
+  private onEvent(e: Blockly.Events.Abstract): void {
+    if (this.loading || e.isUiEvent || e.workspaceId !== this.workspace.id) return;
+    if (e.type === Blockly.Events.FINISHED_LOADING) return;
+    if (e.type === Blockly.Events.BLOCK_CHANGE) this.syncNames(e as Blockly.Events.BlockChange);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.emit(), 100);
+  }
+
+  private emit(): void {
+    if (this.loading) return;
+    if (this.workspace.isDragging()) {
+      this.timer = setTimeout(() => this.emit(), 100);
+      return;
+    }
+    // from now on the shell refers to blocks by their workspace ids (blocks_to_text id map)
+    this.alias.clear();
+    this.opts.onChange(this.save());
+  }
+
+  /** Renaming a variable or a block (or changing parameters) updates the blocks that use it. */
+  private syncNames(e: Blockly.Events.BlockChange): void {
+    if (e.element !== 'field' || !e.blockId) return;
+    const b = this.workspace.getBlockById(e.blockId);
+    if (!b) return;
+    const oldV = String(e.oldValue ?? '');
+    const newV = String(e.newValue ?? '');
+    if (DECL_KINDS[b.type] && e.name === 'NAME' && oldV && newV && oldV !== newV) {
+      for (const x of this.workspace.getAllBlocks(false)) {
+        for (const input of x.inputList) {
+          for (const f of input.fieldRow) {
+            if (f.name === 'VAR' && f.getValue() === oldV) f.setValue(newV);
+          }
+        }
+      }
+    }
+    if (b.type === 'ev3_def' && (e.name === 'NAME' || e.name === 'PARAMS')) {
+      const name = String(b.getFieldValue('NAME') ?? '');
+      const match = e.name === 'NAME' ? oldV : name;
+      const params = (parseParams(String(b.getFieldValue('PARAMS') ?? '')) ?? null) as CallParam[] | null;
+      for (const c of this.workspace.getBlocksByType('ev3_call', false) as CallBlock[]) {
+        if (c.ev3Call?.name !== match) continue;
+        c.loadExtraState({ name, params: params ?? c.ev3Call.params });
+      }
+    }
+  }
+
+  // ---- flyouts ------------------------------------------------------------------------------------
+
+  private template(type: string, fields?: Record<string, unknown>, extra?: Partial<ToolboxBlock>): Json {
+    const tpl = this.catalog.templates[type] ?? { kind: 'block', type };
+    return { ...tpl, ...(extra ?? {}), fields: { ...(tpl.fields ?? {}), ...(fields ?? {}) } };
+  }
+
+  private variablesFlyout(): Json[] {
+    const vars = declaredVariables(this.workspace);
+    const out: Json[] = [
+      { kind: 'button', text: t('blocks.new_number'), callbackKey: 'EV3_NEW_NUMBER' },
+      { kind: 'button', text: t('blocks.new_text'), callbackKey: 'EV3_NEW_TEXT' },
+      { kind: 'button', text: t('blocks.new_bool'), callbackKey: 'EV3_NEW_BOOL' },
+      { kind: 'button', text: t('blocks.new_list'), callbackKey: 'EV3_NEW_LIST' },
+    ];
+    const scalars = vars.filter((v) => v.kind !== 'list');
+    const numbers = vars.filter((v) => v.kind === 'number');
+    const lists = vars.filter((v) => v.kind === 'list');
+    if (!vars.length) {
+      out.push({ kind: 'label', text: t('blocks.no_variables') });
+      return out;
+    }
+    out.push({ kind: 'sep', gap: '24' });
+    for (const v of scalars) out.push(this.template('ev3_var', { VAR: v.name }));
+    if (scalars.length) {
+      out.push({ kind: 'sep', gap: '24' });
+      out.push(this.template('ev3_set', { VAR: scalars[0].name }));
+    }
+    if (numbers.length) out.push(this.template('ev3_change', { VAR: numbers[0].name }));
+    if (lists.length) {
+      out.push({ kind: 'sep', gap: '24' });
+      const l = lists[0].name;
+      for (const ty of ['ev3_list_item', 'ev3_list_length', 'ev3_list_set', 'ev3_list_append']) out.push(this.template(ty, { VAR: l }));
+    }
+    return out;
+  }
+
+  private myBlocksFlyout(): Json[] {
+    const out: Json[] = [{ kind: 'button', text: t('blocks.new_block'), callbackKey: 'EV3_NEW_BLOCK' }];
+    const defs = this.workspace.getBlocksByType('ev3_def', false);
+    if (!defs.length) {
+      out.push({ kind: 'label', text: t('blocks.no_myblocks') });
+      return out;
+    }
+    for (const d of defs) {
+      const name = String(d.getFieldValue('NAME') ?? '');
+      const params = (parseParams(String(d.getFieldValue('PARAMS') ?? '')) ?? []) as CallParam[];
+      const inputs: Record<string, unknown> = {};
+      params.forEach((p, i) => {
+        const sh = shadowFor(p.type);
+        if (sh) inputs[`ARG${i}`] = { shadow: sh };
+      });
+      out.push({ kind: 'block', type: 'ev3_call', extraState: { name, params }, inputs });
+    }
+    return out;
+  }
+
+  private async newVariable(kind: VarKind): Promise<void> {
+    const name = (await askText(t(`blocks.ask_${kind}`), ''))?.trim();
+    if (!name) return;
+    if (!validName(name)) {
+      await askText(t('blocks.bad_name', { name }), '').catch(() => null);
+      return;
+    }
+    if (declaredVariables(this.workspace).some((v) => v.name === name)) return;
+    const ws = this.workspace;
+    let hat = ws.getTopBlocks(false).find((b) => b.type === 'ev3_vars') as Blockly.BlockSvg | undefined;
+    Blockly.Events.setGroup(true);
+    try {
+      if (!hat) {
+        hat = Blockly.serialization.blocks.append({ type: 'ev3_vars', x: 20, y: 20 }, ws) as Blockly.BlockSvg;
+      }
+      let last: Blockly.Block = hat;
+      while (last.getNextBlock()) last = last.getNextBlock()!;
+      const decl = Blockly.serialization.blocks.append({ type: DECL_TYPE[kind], fields: { NAME: name } }, ws) as Blockly.BlockSvg;
+      if (last.nextConnection && decl.previousConnection) last.nextConnection.connect(decl.previousConnection);
+    } finally {
+      Blockly.Events.setGroup(false);
+    }
+    ws.refreshToolboxSelection();
+  }
+
+  private async newMyBlock(): Promise<void> {
+    const name = (await askText(t('blocks.ask_block'), ''))?.trim();
+    if (!name || !validName(name)) return;
+    const ws = this.workspace;
+    const box = ws.getBlocksBoundingBox();
+    const x = Number.isFinite(box.right) ? box.right + 60 : 40;
+    const y = Number.isFinite(box.top) ? box.top : 40;
+    const b = Blockly.serialization.blocks.append({ type: 'ev3_def', x, y, fields: { NAME: name, PARAMS: '' } }, ws) as Blockly.BlockSvg;
+    ws.centerOnBlock(b.id);
+    ws.refreshToolboxSelection();
+  }
+}

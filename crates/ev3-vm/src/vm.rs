@@ -171,9 +171,10 @@ impl Vm {
                 local_idx: if h.owner != 0 { h.owner as usize - 1 } else { i },
             });
         }
-        let fonts = match &cfg.font_dir {
-            Some(d) => font::load_dir(d).map_err(VmError::Font)?,
-            None => font::fallback(),
+        let fonts = match (&cfg.font_bmps, &cfg.font_dir) {
+            (Some(b), _) => font::load_bytes(b).map_err(VmError::Font)?,
+            (None, Some(d)) => font::load_dir(d).map_err(VmError::Font)?,
+            (None, None) => font::fallback(),
         };
         let instr_ps = ((1e12 / cfg.instructions_per_second).round() as u64).max(1);
         let pixel_ps = (cfg.draw_cost_per_pixel.max(0.0)) * instr_ps as f64;

@@ -1,0 +1,38 @@
+// UI strings of the block editor (flyout buttons, prompts). Block labels and tooltips come from
+// the Rust catalog (crates/ev3-blocks). zh-Hant first, English second.
+export const blocks = {
+  'zh-Hant': {
+    'blocks.new_number': '＋ 建立數字變數',
+    'blocks.new_text': '＋ 建立文字變數',
+    'blocks.new_bool': '＋ 建立真假值變數',
+    'blocks.new_list': '＋ 建立數字清單',
+    'blocks.new_block': '＋ 建立新積木',
+    'blocks.no_variables': '還沒有變數。按上面的按鈕建立一個。',
+    'blocks.no_myblocks': '還沒有自己的積木。',
+    'blocks.ask_number': '新數字變數的名稱：',
+    'blocks.ask_text': '新文字變數的名稱：',
+    'blocks.ask_bool': '新真假值變數的名稱：',
+    'blocks.ask_list': '新數字清單的名稱：',
+    'blocks.ask_block': '新積木的名稱（之後可以在「定義積木」上加參數）：',
+    'blocks.bad_name': '「{name}」不能當名稱：請用中英文字、數字或底線，不要用數字開頭。',
+    'dlg.ok': '確定',
+    'dlg.cancel': '取消',
+  } as Record<string, string>,
+  en: {
+    'blocks.new_number': '+ Make a number variable',
+    'blocks.new_text': '+ Make a text variable',
+    'blocks.new_bool': '+ Make a true/false variable',
+    'blocks.new_list': '+ Make a number list',
+    'blocks.new_block': '+ Make a block',
+    'blocks.no_variables': 'No variables yet. Use a button above to make one.',
+    'blocks.no_myblocks': 'No blocks of your own yet.',
+    'blocks.ask_number': 'Name of the new number variable:',
+    'blocks.ask_text': 'Name of the new text variable:',
+    'blocks.ask_bool': 'Name of the new true/false variable:',
+    'blocks.ask_list': 'Name of the new number list:',
+    'blocks.ask_block': 'Name of the new block (add parameters on its "define" block later):',
+    'blocks.bad_name': "'{name}' cannot be a name: use letters, digits or _, and do not start with a digit.",
+    'dlg.ok': 'OK',
+    'dlg.cancel': 'Cancel',
+  } as Record<string, string>,
+};

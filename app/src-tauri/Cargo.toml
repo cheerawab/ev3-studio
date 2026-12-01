@@ -1,0 +1,27 @@
+[package]
+name = "ev3-studio-app"
+description = "EV3 Studio desktop app (Tauri 2): native files, SD card folder, brick fonts, brick connection"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+default-run = "ev3-studio-app"
+
+[lib]
+name = "ev3_studio_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ev3-studio-app"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2.9"
+serde.workspace = true
+serde_json.workspace = true
+ev3-link = { workspace = true, features = ["usb"] }
+ev3-vm.workspace = true

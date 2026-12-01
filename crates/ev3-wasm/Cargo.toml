@@ -1,0 +1,24 @@
+[package]
+name = "ev3-wasm"
+description = "EV3 Studio core (check, format, blocks, compile, simulate, EV3-G import/export) for the web UI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ev3-ir.workspace = true
+ev3-lang.workspace = true
+ev3-compiler.workspace = true
+ev3-vm.workspace = true
+ev3-ev3g.workspace = true
+ev3-blocks.workspace = true
+ev3-bytecode.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen = "0.2"
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
