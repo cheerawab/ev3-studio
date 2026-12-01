@@ -7,6 +7,8 @@
   import { t } from '../../lib/i18n';
   import { sim } from '../../lib/sim/controller.svelte';
   import { LCD_H, LCD_W, lcdScale, lcdToRgba } from '../../lib/sim/lcd';
+  import ScreenOverlay from './ScreenOverlay.svelte';
+  import { screenEdit } from '../../lib/screenEdit.svelte';
 
   let canvas = $state<HTMLCanvasElement>();
   let avail = $state(0);
@@ -50,9 +52,10 @@
       style:height="{scale.cssH}px"
       aria-label={tr('sim.lcd')}
     ></canvas>
-    {#if sim.status === 'idle'}
+    {#if sim.status === 'idle' && !(screenEdit.shape && app.mode !== 'text')}
       <div class="hint">{tr('sim.idleHint')}</div>
     {/if}
+    <ScreenOverlay />
   </div>
 </div>
 

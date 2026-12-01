@@ -12,6 +12,7 @@ import { registerCatalog, blocksTheme, setDefinitions, setUndoTarget, withPermis
 import { declaredVariables, DECL_KINDS, type VarKind } from './fields';
 import { Patcher } from './patch';
 import { bindPinchZoom, zoomStep } from '../zoom';
+import { screenEdit, registerScreenSetter, SCREEN_KINDS, SCREEN_INPUTS, type ScreenShape } from '../screenEdit.svelte';
 
 export interface BlocksEditorOptions {
   catalog: unknown;
@@ -98,11 +99,72 @@ export class BlocksEditor {
     this.workspace.registerButtonCallback('EV3_NEW_BLOCK', () => void this.newMyBlock());
     this.workspace.addChangeListener((e) => this.onEvent(e));
     setUndoTarget({ onUndo: () => this.opts.onUndo(), onRedo: () => this.opts.onRedo() });
+    registerScreenSetter((id, vals, phase) => this.setScreenValues(id, vals, phase));
     this.unbindPinch = bindPinchZoom(el, {
       zoom: (f, x, y) => this.zoomBy(f, x, y),
       // pinching over the toolbox or the flyout does nothing (the page does not zoom either)
       accept: (t) => !(t instanceof Element && t.closest('.blocklyToolbox, .blocklyFlyout')),
     });
+  }
+
+  // ---- editing Display blocks on the simulated LCD (ScreenOverlay) -------------------------------
+
+  private screenDragging = false;
+
+  /** The selected Display block (or the Display block around a selected number) as a ScreenShape. */
+  private refreshScreenShape(): void {
+    const sel = Blockly.getSelected() as unknown;
+    let b = sel && typeof (sel as Blockly.BlockSvg).getInputTargetBlock === 'function' ? (sel as Blockly.BlockSvg) : null;
+    if (b && !SCREEN_KINDS[b.type] && b.getParent() && SCREEN_KINDS[b.getParent()!.type]) b = b.getParent() as Blockly.BlockSvg;
+    if (!b || !SCREEN_KINDS[b.type] || b.isDisposed() || b.workspace !== this.workspace) {
+      if (screenEdit.shape) screenEdit.shape = null;
+      return;
+    }
+    const kind = SCREEN_KINDS[b.type];
+    const v: Record<string, number | null> = {};
+    for (const name of SCREEN_INPUTS[kind]) {
+      const t = b.getInputTargetBlock(name);
+      const n = t && t.type === 'ev3_number' ? Number(t.getFieldValue('NUM')) : NaN;
+      v[name] = Number.isFinite(n) ? n : null;
+    }
+    let text = '';
+    if (kind === 'text') {
+      const t = b.getInputTargetBlock('VALUE');
+      if (t?.type === 'ev3_text') text = String(t.getFieldValue('TEXT') ?? '');
+      else if (t?.type === 'ev3_number') text = String(t.getFieldValue('NUM') ?? '');
+      else text = '?????';
+    }
+    const shape: ScreenShape = {
+      blockId: b.id,
+      kind,
+      v,
+      text,
+      font: Number(b.getFieldValue('FONT') ?? 0) || 0,
+      fill: b.getFieldValue('FILL') === 'FILL',
+      white: b.getFieldValue('COLOR') === 'WHITE',
+    };
+    if (this.screenDragging && screenEdit.shape?.blockId === shape.blockId) return; // the overlay owns the values while dragging
+    screenEdit.shape = shape;
+  }
+
+  private setScreenValues(blockId: string, values: Record<string, number>, phase: 'start' | 'move' | 'end'): void {
+    const b = this.workspace.getBlockById(blockId);
+    if (!b) return;
+    if (phase === 'start') {
+      this.screenDragging = true;
+      Blockly.Events.setGroup(true);
+    }
+    for (const [name, val] of Object.entries(values)) {
+      const t = b.getInputTargetBlock(name);
+      if (t?.type === 'ev3_number' && Number(t.getFieldValue('NUM')) !== val) t.setFieldValue(val, 'NUM');
+    }
+    if (phase === 'end') {
+      Blockly.Events.setGroup(false);
+      this.screenDragging = false;
+      this.refreshScreenShape();
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.emit(), 50);
+    }
   }
 
   /** Switches the block workspace between the light and the dark theme. */
@@ -270,6 +332,8 @@ export class BlocksEditor {
   dispose(): void {
     clearTimeout(this.timer);
     this.unbindPinch();
+    registerScreenSetter(null);
+    screenEdit.shape = null;
     setUndoTarget(null);
     this.workspace.dispose();
   }
@@ -277,6 +341,7 @@ export class BlocksEditor {
   // ---- events -------------------------------------------------------------------------------------
 
   private onEvent(e: Blockly.Events.Abstract): void {
+    if (e.workspaceId === this.workspace.id && (e.type === Blockly.Events.SELECTED || !e.isUiEvent)) this.refreshScreenShape();
     if (this.loading || e.isUiEvent || e.workspaceId !== this.workspace.id) return;
     if (e.type === Blockly.Events.FINISHED_LOADING) return;
     if (e.type === Blockly.Events.BLOCK_CHANGE) this.syncNames(e as Blockly.Events.BlockChange);
@@ -286,7 +351,7 @@ export class BlocksEditor {
 
   private emit(): void {
     if (this.loading) return;
-    if (this.workspace.isDragging()) {
+    if (this.workspace.isDragging() || this.screenDragging) {
       this.timer = setTimeout(() => this.emit(), 100);
       return;
     }
