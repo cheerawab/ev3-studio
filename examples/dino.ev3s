@@ -40,13 +40,14 @@ forever:
             speed = min(speed + 0.25, 8)
         if cx < 30 and cx + 6 > 20 and y < 11:
             alive = False
+            sound.tone(220, 0.3, wait=False)
         screen.rect(20, 85 - y, 10, 14, fill=True)
         screen.rect(cx, 88, 6, 11, fill=True)
         screen.text(score, 144, 0)
         wait 0.03
     if score > best:
         best = score
-    sound.tone(220, 0.3)
+    wait 0.3
     screen.text("GAME OVER", 32, 40, font=1)
     screen.text("best " + best, 48, 56)
     wait 1

@@ -22,7 +22,7 @@ export interface SoundOut {
 }
 
 /** Scheduling latency so the events of one frame keep their spacing. */
-export const SOUND_LATENCY = 0.03;
+export const SOUND_LATENCY = 0.008;
 /** Gain at volume 100 (the oscillator is square-ish, so keep it moderate). */
 export const MAX_GAIN = 0.15;
 /** Sound files are not available in the simulator; a short blip marks them. */
