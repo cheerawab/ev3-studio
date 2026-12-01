@@ -1,0 +1,54 @@
+# Dino jump (buttons only): press CENTER or UP to jump over the cacti.
+# Ground at y = 100; the dino stands at x = 20.
+var y = 0
+var vy = 0
+var cx = 178
+var speed = 3
+var score = 0
+var best = 0
+var alive = True
+
+screen.clear()
+screen.text("DINO", 56, 30, font=2)
+screen.text("CENTER = jump", 32, 80)
+wait until button.center
+wait until not button.center
+forever:
+    y = 0
+    vy = 0
+    cx = 178
+    speed = 3
+    score = 0
+    alive = True
+    screen.clear()
+    screen.line(0, 100, 177, 100)
+    while alive:
+        # erase the old frame (no screen.clear in the loop)
+        screen.rect(20, 85 - y, 10, 14, fill=True, invert=True)
+        screen.rect(cx, 88, 6, 11, fill=True, invert=True)
+        if (button.center or button.up) and y == 0:
+            vy = 8
+            sound.tone(880, 0.05, wait=False)
+        y = max(y + vy, 0)
+        vy = vy - 1
+        if y == 0:
+            vy = max(vy, 0)
+        cx = cx - speed
+        if cx < -6:
+            cx = 178
+            score = score + 1
+            speed = min(speed + 0.25, 8)
+        if cx < 30 and cx + 6 > 20 and y < 11:
+            alive = False
+        screen.rect(20, 85 - y, 10, 14, fill=True)
+        screen.rect(cx, 88, 6, 11, fill=True)
+        screen.text(score, 144, 0)
+        wait 0.03
+    if score > best:
+        best = score
+    sound.tone(220, 0.3)
+    screen.text("GAME OVER", 32, 40, font=1)
+    screen.text("best " + best, 48, 56)
+    wait 1
+    wait until button.center
+    wait until not button.center

@@ -1,0 +1,125 @@
+# Fish Duel: two-player fishing game (port of the owner's EV3Fishing3).
+# P1: large motor B + touch sensor 1.  P2: large motor C + touch sensor 2.
+# Turn your motor by hand to move the hook (motor angle = hook depth).
+# Hold the touch sensor while the fish is at your hook to catch it.
+# A hooked fish pulls your motor; reel it up to the surface to score
+# (fast fish = 3 points). 90 second round, CENTER starts / restarts.
+# The screen is never cleared inside the game loop (no flicker).
+var fx = -12
+var fy = 60
+var fv = 1
+var fs = 0
+var sc1 = 0
+var sc2 = 0
+var frames = 0
+var d1 = 0
+var d2 = 0
+var pw1 = 0
+var pw2 = 0
+var fast = 0
+var tleft = 90
+var hit1 = False
+var hit2 = False
+var landed = False
+var gone = False
+var side = 0
+
+# new fish from a random side; fs = 0 means swimming free
+def new_fish():
+    side = random(0, 1)
+    fx = -12 + 190 * side
+    fv = (1 - 2 * side) * (0.6 + random(0, 14) / 10)
+    fy = 32 + random(0, 88)
+    fs = 0
+
+forever:
+    screen.clear()
+    screen.text("FISH DUEL", 17, 20, font=2)
+    screen.text("CENTER = start", 30, 90)
+    wait until button.center
+    wait until not button.center
+    motor.B.reset()
+    motor.C.reset()
+    sc1 = 0
+    sc2 = 0
+    frames = 0
+    fs = 0
+    fx = -12
+    fv = 1
+    fy = 60
+    screen.clear()
+    screen.line(0, 22, 177, 22)
+    timer(1).reset()
+    tleft = 90
+    while tleft >= 0.5:
+        frames = frames + 1
+        # hook depth 0..100 px = motor angle / 3
+        d1 = min(max(motor.B.degrees / 3, 0), 100)
+        d2 = min(max(motor.C.degrees / 3, 0), 100)
+        hit1 = touch(1).pressed and abs(fx + 5 - 44) <= 7 and abs(fy + 2 - 22 - d1) <= 5
+        hit2 = touch(2).pressed and abs(fx + 5 - 134) <= 7 and abs(fy + 2 - 22 - d2) <= 5
+        # erase the old fish
+        screen.rect(fx, fy, 10, 4, fill=True, invert=True)
+        if fs == 0:
+            if hit1:
+                fs = 1
+            elif hit2:
+                fs = 2
+        fast = 0
+        if abs(fv) > 1.5:
+            fast = 1
+        landed = False
+        pw1 = 0
+        pw2 = 0
+        if fs == 1:
+            fx = 39
+            fy = 22 + d1
+            pw1 = 15 + 10 * fast
+            if d1 <= 4:
+                sc1 = sc1 + 1 + 2 * fast
+                landed = True
+        elif fs == 2:
+            fx = 129
+            fy = 22 + d2
+            pw2 = 15 + 10 * fast
+            if d2 <= 4:
+                sc2 = sc2 + 1 + 2 * fast
+                landed = True
+        else:
+            fx = fx + fv
+        gone = fs == 0 and (fx < -14 or fx > 180)
+        # a hooked fish pulls the line
+        motor.B.raw(pw1)
+        motor.C.raw(pw2)
+        # draw: water, lines (erase below the hooks), fish, scores, time bar
+        screen.line(0, 22, 177, 22)
+        screen.line(44, 22 + d1, 44, 127, invert=True)
+        screen.line(44, 12, 44, 22 + d1)
+        screen.line(134, 22 + d2, 134, 127, invert=True)
+        screen.line(134, 12, 134, 22 + d2)
+        screen.rect(fx, fy, 10, 4, fill=True)
+        screen.text(sc1, 0, 0)
+        screen.text(sc2, 152, 0)
+        tleft = 90 - timer(1)
+        screen.line(0, 10, 177 * tleft / 90, 10)
+        screen.line(177 * tleft / 90, 10, 177, 10, invert=True)
+        if landed or gone:
+            sound.tone(1200, 0.1, volume=70, wait=False)
+            screen.rect(fx, fy, 10, 4, fill=True, invert=True)
+            new_fish()
+        # about 25 frames per second (the brick shows at most 10 per second)
+        wait 0.04
+    motor.B.coast()
+    motor.C.coast()
+    sound.tone(523, 0.5)
+    screen.clear()
+    screen.text("TIME UP!", 30, 5, font=2)
+    screen.text("P1:", 30, 45)
+    screen.text(sc1, 70, 45)
+    screen.text("P2:", 30, 65)
+    screen.text(sc2, 70, 65)
+    screen.text("loop/s", 30, 95)
+    screen.text(floor(frames / 90 + 0.5), 90, 95)
+    wait 1.5
+    wait until button.center
+    wait until not button.center

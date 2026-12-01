@@ -1,0 +1,21 @@
+# Motor + touch: large motor B runs while touch sensor 1 is held.
+# The screen shows the rotation; CENTER ends the program.
+var deg = 0
+
+screen.clear()
+screen.text("Hold touch 1", 0, 0)
+forever:
+    if touch(1).pressed:
+        motor.B.on(50)
+        light.green()
+    else:
+        motor.B.off()
+        light.orange()
+    deg = motor.B.degrees
+    screen.rect(0, 20, 177, 9, fill=True, invert=True)
+    screen.text("deg " + deg, 0, 20)
+    if button.center:
+        break
+    wait 0.05
+motor.B.off()
+light.off()

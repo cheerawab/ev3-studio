@@ -1,0 +1,90 @@
+//! Error type shared by every module of the crate.
+
+use std::fmt;
+
+use crate::names::NameError;
+use crate::protocol::SystemStatus;
+
+/// Everything that can go wrong while talking to a brick (or the mock brick).
+#[derive(Debug)]
+pub enum LinkError {
+    /// Operating-system I/O error (socket, serial device, local file system).
+    Io(std::io::Error),
+    /// No (matching) reply arrived within the timeout.
+    Timeout,
+    /// A project / program / path name the brick would reject.
+    InvalidName(NameError),
+    /// Bytes on the wire that do not follow the EV3 protocol.
+    Protocol(String),
+    /// The brick answered a system command with an error status.
+    System {
+        /// System command code (e.g. `0x92` = BEGIN_DOWNLOAD).
+        command: u8,
+        /// Status byte returned by the brick.
+        status: SystemStatus,
+    },
+    /// The brick answered a direct command with `DIRECT_REPLY_ERROR` (0x04).
+    DirectFailed,
+    /// `opFILE LOAD_IMAGE` reported image size 0: the file is missing / unreadable, or
+    /// another program is already running in the user slot (the firmware does not report
+    /// this as an error, see [`crate::direct::run_program_checked`]).
+    ProgramNotLoaded {
+        /// Path given to LOAD_IMAGE.
+        path: String,
+    },
+    /// USB HID layer error (only produced with the `usb` feature).
+    Usb(String),
+    /// WiFi discovery / handshake failed.
+    Handshake(String),
+}
+
+impl fmt::Display for LinkError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LinkError::Io(e) => write!(f, "I/O error: {e}"),
+            LinkError::Timeout => write!(f, "timed out waiting for the brick"),
+            LinkError::InvalidName(e) => write!(f, "invalid name: {e}"),
+            LinkError::Protocol(m) => write!(f, "protocol error: {m}"),
+            LinkError::System { command, status } => write!(
+                f,
+                "brick rejected system command 0x{command:02X}: {status:?} (0x{:02X})",
+                status.code()
+            ),
+            LinkError::DirectFailed => write!(f, "brick reported an error for the direct command"),
+            LinkError::ProgramNotLoaded { path } => write!(
+                f,
+                "the brick could not load {path:?} (file missing, or another program is running)"
+            ),
+            LinkError::Usb(m) => write!(f, "USB error: {m}"),
+            LinkError::Handshake(m) => write!(f, "WiFi handshake failed: {m}"),
+        }
+    }
+}
+
+impl std::error::Error for LinkError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            LinkError::Io(e) => Some(e),
+            LinkError::InvalidName(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+impl From<std::io::Error> for LinkError {
+    fn from(e: std::io::Error) -> Self {
+        match e.kind() {
+            std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => LinkError::Timeout,
+            _ => LinkError::Io(e),
+        }
+    }
+}
+
+impl From<NameError> for LinkError {
+    fn from(e: NameError) -> Self {
+        LinkError::InvalidName(e)
+    }
+}
+
+/// Crate-wide result alias.
+pub type Result<T, E = LinkError> = std::result::Result<T, E>;

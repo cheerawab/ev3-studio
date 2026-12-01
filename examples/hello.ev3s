@@ -1,0 +1,6 @@
+# Hello screen: text in a frame and a short beep.
+screen.clear()
+screen.rect(10, 40, 157, 30)
+screen.text("Hello, EV3!", 40, 50, font=1)
+sound.tone(440, 0.2)
+wait 3

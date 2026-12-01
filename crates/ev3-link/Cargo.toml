@@ -1,0 +1,17 @@
+[package]
+name = "ev3-link"
+description = "EV3 brick communication: system/direct commands over USB HID, WiFi, Bluetooth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+# USB HID transport (hidapi; builds C code).
+usb = ["dep:hidapi"]
+# Reserved: the Bluetooth/serial transport needs no extra crates and is always compiled.
+bluetooth = []
+
+[dependencies]
+serde.workspace = true
+hidapi = { version = "2", optional = true }
