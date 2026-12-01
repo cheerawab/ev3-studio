@@ -33,7 +33,7 @@ module). `npm install <pkg>`: only the shell edits `package.json`; ask for packa
 ## Shared frontend state – `app/src/lib/state.svelte.ts`
 `app.lang`, `app.mode`, `app.source` (current .ev3s text), `app.diagnostics: Diag[]`,
 `app.ports: Ports` (**shared**: the port panel writes it; blocks and simulator read it; mutate the
-arrays in place), `app.layout`, `app.settings` (`fontBmps`, `lcdScale`, `sound`), `app.desktop`.
+arrays in place), `app.layout`, `app.settings` (`fontBmps`, `lcdScale`, `sound`, `editorFontSize`), `app.desktop`.
 Types in `app/src/lib/types.ts` (`Ports` = `{motors: [4 x 'none'|'large'|'medium'], sensors: [4 x
 'none'|'touch'|'color'|'ultrasonic'|'gyro'|'infrared']}`, index 0 = A / port 1).
 

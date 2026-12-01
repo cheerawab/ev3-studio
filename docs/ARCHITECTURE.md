@@ -183,7 +183,9 @@ unconnected sensor ports read NaN (a touch test `NaN > 0.5` is false).
   completions, lint), `lib/blockly/*` (catalog helpers, custom fields `field_ev3_var` /
   `field_ev3_dropdown`, call/unsupported mutators, permissive connection checker, flyouts,
   editor class, patcher), `lib/sim/*` (controller, LCD scaling, LED patterns, sensor values,
-  WebAudio tones), `lib/platform/*` (browser / Tauri), `components/*` (Svelte 5 UI).
+  WebAudio tones), `lib/platform/*` (browser / Tauri), `lib/zoom.ts` (trackpad pinch and
+  Ctrl/Cmd + wheel zoom for the block workspace and the text editor's font size; the window-level
+  guard that keeps the page itself from zooming), `components/*` (Svelte 5 UI).
 * **Test hooks** for Playwright: `window.__ev3perf` (timings), `window.__ev3sim` (simulator
   state + statistics), `window.__ev3test` (current text, text of the block workspace, format),
   `window.__ev3blocks` (block editor).

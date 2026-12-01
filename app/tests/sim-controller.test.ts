@@ -91,7 +91,7 @@ class FakeSim implements Sim {
 
 function setup(opts: { throwOnNew?: boolean } = {}) {
   const ports: Ports = { motors: ['none', 'large', 'medium', 'none'], sensors: ['touch', 'color', 'none', 'gyro'] };
-  const settings: Settings = { fontBmps: [null, null, null, null], lcdScale: 0, sound: true };
+  const settings: Settings = { fontBmps: [null, null, null, null], lcdScale: 0, sound: true, editorFontSize: 15 };
   const sims: FakeSim[] = [];
   let pending: ((t: number) => void) | null = null;
   let rafId = 0;

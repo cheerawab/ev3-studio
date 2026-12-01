@@ -10,6 +10,8 @@ export interface Settings {
   lcdScale: number;
   /** Play simulator tones with WebAudio. */
   sound: boolean;
+  /** Font size of the text editor in px (changed by pinch / Ctrl(Cmd)+wheel over the text). */
+  editorFontSize: number;
 }
 
 export const app = $state({
@@ -28,7 +30,7 @@ export const app = $state({
   ports: defaultPorts() as Ports,
   /** Block stack positions (sidecar). */
   layout: { stacks: {} } as Layout,
-  settings: { fontBmps: [null, null, null, null], lcdScale: 0, sound: true } as Settings,
+  settings: { fontBmps: [null, null, null, null], lcdScale: 0, sound: true, editorFontSize: 15 } as Settings,
   /** Status bar text. */
   status: '',
   /** True when running inside Tauri (desktop). */

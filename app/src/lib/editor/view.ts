@@ -13,11 +13,29 @@ import { ev3sLanguage, ev3sHighlight, ev3sIndent } from './language';
 import { ev3sCompletions } from './completions';
 import { byteToCharOffset } from '../core';
 import type { Diag } from '../types';
+import { bindPinchZoom, clampScale, quantize, zoomStep } from '../zoom';
 
 export interface TextEditorOptions {
   onChange(text: string): void;
   onUndo(): void;
   onRedo(): void;
+  /** Initial font size in px (default EDITOR_FONT_DEFAULT). */
+  fontSize?: number;
+  /** After a pinch / Ctrl(Cmd)+wheel changed the font size. */
+  onFontSize?(px: number): void;
+}
+
+/** Font size of the text editor in px: default and the range reachable by pinch. */
+export const EDITOR_FONT_DEFAULT = 15;
+export const EDITOR_FONT_MIN = 10;
+export const EDITOR_FONT_MAX = 32;
+/** Font sizes are kept in half pixels. */
+const FONT_PER_PX = 2;
+
+/** A valid editor font size (rounded to 0.5 px, within the range), or the default. */
+export function normalizeFontSize(px: unknown): number {
+  if (typeof px !== 'number' || !Number.isFinite(px)) return EDITOR_FONT_DEFAULT;
+  return quantize(clampScale(px, EDITOR_FONT_MIN, EDITOR_FONT_MAX), FONT_PER_PX);
 }
 
 /** Minimal change that turns `a` into `b` (common prefix/suffix kept, so the cursor stays put). */
@@ -51,7 +69,8 @@ export function toCmDiagnostics(text: string, diags: Diag[]): CmDiagnostic[] {
 }
 
 const theme = EditorView.theme({
-  '&': { height: '100%', fontSize: '15px', backgroundColor: '#fff' },
+  // font size: inline style on the editor root (TextEditor.setFontSize)
+  '&': { height: '100%', backgroundColor: '#fff' },
   '.cm-scroller': { fontFamily: "ui-monospace, 'SF Mono', Menlo, Consolas, 'Noto Sans Mono CJK TC', monospace", lineHeight: '1.55' },
   '.cm-gutters': { backgroundColor: '#f6f8fb', borderRight: '1px solid #e3e8ef', color: '#9aa5b1' },
   '.cm-activeLine': { backgroundColor: '#fff8e6' },
@@ -63,6 +82,10 @@ const theme = EditorView.theme({
 export class TextEditor {
   readonly view: EditorView;
   private programmatic = false;
+  private fontSize = EDITOR_FONT_DEFAULT;
+  /** Unrounded font size during a pinch. */
+  private pinchFont: number | null = null;
+  private unbindPinch: () => void;
 
   constructor(parent: HTMLElement, text: string, opts: TextEditorOptions) {
     const undoKeys = [
@@ -96,6 +119,35 @@ export class TextEditor {
       EditorView.contentAttributes.of({ 'aria-label': 'program text', spellcheck: 'false', 'data-testid': 'text-editor' }),
     ];
     this.view = new EditorView({ parent, state: EditorState.create({ doc: text, extensions }) });
+    this.fontSize = normalizeFontSize(opts.fontSize);
+    this.view.dom.style.fontSize = `${this.fontSize}px`;
+    this.unbindPinch = bindPinchZoom(this.view.dom, {
+      zoom: (f) => {
+        const step = zoomStep(this.pinchFont, this.fontSize, f, EDITOR_FONT_MIN, EDITOR_FONT_MAX, FONT_PER_PX);
+        this.pinchFont = step.exact;
+        if (this.setFontSize(step.shown)) opts.onFontSize?.(this.fontSize);
+      },
+    });
+  }
+
+  getFontSize(): number {
+    return this.fontSize;
+  }
+
+  /** Sets the font size (px, 0.5 px steps); keeps the first visible line in place. Returns true if it changed. */
+  setFontSize(px: number): boolean {
+    const size = normalizeFontSize(px);
+    if (size === this.fontSize) return false;
+    const view = this.view;
+    const snapshot = view.scrollSnapshot();
+    this.fontSize = size;
+    view.dom.style.fontSize = `${size}px`;
+    // Line heights changed: make CodeMirror re-measure them (as it does after web fonts load).
+    // Without this a size seen before would not refresh its height estimate of off-screen lines.
+    const vs = (view as unknown as { viewState?: Record<string, unknown> }).viewState;
+    if (vs && 'mustMeasureContent' in vs) vs.mustMeasureContent = 'refresh';
+    view.dispatch({ effects: snapshot });
+    return true;
   }
 
   getText(): string {
@@ -131,6 +183,7 @@ export class TextEditor {
   }
 
   destroy(): void {
+    this.unbindPinch();
     this.view.destroy();
   }
 }

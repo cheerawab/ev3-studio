@@ -3,6 +3,82 @@
 Stage B (GUI: Tauri 2 + Svelte 5 + Blockly, core in WebAssembly) – done. Stage A (Rust core)
 details follow further below.
 
+## Job: trackpad pinch zoom (after the icons job)
+Owner's request: 新增可以觸控板雙指滑動放大縮小 (`docs/stages/job-pinch.md`).
+
+What each gesture does now:
+
+| area | trackpad pinch | two-finger slide / mouse wheel | Ctrl or Cmd + mouse wheel | zoom +/-/reset buttons |
+|---|---|---|---|---|
+| block workspace | zooms around the pointer, proportional to the fingers, scale 0.3–2 (unchanged range) | scrolls (vertical and horizontal; Shift + wheel = sideways) | zooms around the pointer (max 1.25x per event) | unchanged (Blockly controls) |
+| block toolbox / flyout | nothing (page does not zoom) | scrolls the flyout as before | nothing | – |
+| text editor | font size 10–32 px in 0.5 px steps (default 15), first visible line stays in place, remembered in settings | scrolls | font size | – |
+| simulator, port panel, toolbar, dialogs | nothing (page does not zoom) | scrolls where something scrolls | nothing | – |
+| touch screen | blocks: Blockly's own two-finger pinch (unchanged); elsewhere no page zoom (`touch-action: pan-x pan-y` on html/body) | pan/scroll | – | – |
+
+- `app/src/lib/zoom.ts`: pure functions `wheelZoomFactor` (exp(-deltaY/100), the inverse of
+  Chromium's pinch -> wheel mapping deltaY = -100 ln scale; line/page modes x40/x125 like Blockly;
+  one event limited to 1.25x so a Ctrl + mouse-wheel notch does not jump), `gestureStepFactor`
+  (WebKit's cumulative `scale` -> per-event factor), `clampScale`, `quantize`, `zoomStep` (keeps
+  the unrounded value between events, so a slow pinch adds up although Blockly rounds its scale to
+  3 decimals; restarts from the shown value after the zoom buttons changed it);
+  `bindPinchZoom(el)` (Ctrl/Cmd + wheel in the capture phase -> zoom, stopped before Blockly's
+  scroll handler and the flyout; `gesturestart/change/end` -> zoom; Ctrl + wheel within 250 ms of a
+  gesture event is ignored so WebKit can never zoom twice; position = event point, else last
+  pointer position); `installPageZoomGuard(window)` (capture listener on the window, called in
+  `main.ts`: cancels every Ctrl + wheel and every gesture event, so no part of the page can zoom).
+- Blocks: `BlocksEditor.zoomBy` calls Blockly's `workspace.zoom(x, y, amount)` (keeps the point
+  under the fingers fixed). `zoom.wheel` stays `false`, so Blockly's own handler only scrolls.
+- Text: `TextEditor.setFontSize` sets the editor root's inline font size, asks CodeMirror for a
+  full re-measure (internal `viewState.mustMeasureContent = 'refresh'`, guarded; the same thing
+  CodeMirror does after web fonts load) and restores the scroll position with `scrollSnapshot()`.
+  New setting `app.settings.editorFontSize` (localStorage `ev3studio.settings`, saved 0.4 s after
+  the pinch stops, normalized when loaded).
+- `app/index.html` viewport: `maximum-scale=1.0, user-scalable=no` (touch browsers).
+
+Decisions:
+- `tauri.conf.json` is unchanged. Tauri's `zoomHotkeysEnabled` defaults to `false`; in wry 0.58.2
+  (read in the cargo registry) that sets WebView2 `IsZoomControlEnabled(false)` and
+  `IsPinchZoomEnabled(false)` on Windows, and on macOS wry never calls
+  `setAllowsMagnification`, so WKWebView does not magnify the page by itself. Editing the config
+  would also have restarted the owner's running `tauri dev`. The JS guard covers the browser build
+  and both webviews in any case.
+- Pinch over the Blockly toolbox/flyout is ignored rather than zooming the workspace around a point
+  outside it.
+- Text editor pinch changes the font size (not ignored), because it is the useful reading of the gesture there.
+
+| check (this job) | result |
+|---|---|
+| `PATH=/opt/homebrew/opt/openjdk/bin:$PATH cargo test --workspace` | **238 passed, 0 failed, 1 ignored** (no Rust change) |
+| `cargo clippy --workspace --all-targets` | no warnings |
+| `npm run check` | 0 errors, 0 warnings |
+| `npm run test` | **86 passed** in 12 files (+22 in `tests/zoom.test.ts`) |
+| `npm run build` | ok (JS 1.41 MB / 417 KB gzip, WASM 2.09 MB / 664 KB gzip) |
+| `npx playwright test` | not run (owner's preference) |
+
+Testing levels:
+- **Tested by unit tests** (`tests/zoom.test.ts`, jsdom): factor math (Chromium pinch inverse,
+  proportionality, per-event limit, delta modes, Ctrl/Cmd), gesture factors, clamping/rounding and
+  accumulation of tiny steps, the page guard (Ctrl + wheel and gesture events cancelled, plain wheel
+  not, also when a region stops propagation), `bindPinchZoom` (zoom at the pointer, event hidden
+  from the region, scrolling untouched, WebKit gesture sequence, no double zoom from a Ctrl + wheel
+  during a gesture, fallback position, ignored targets, unbind), CodeMirror font size by Ctrl + wheel
+  (slow pinch adds up, stops at the minimum, plain wheel leaves it alone).
+- **Not tested here** (no real trackpad events in tests; the app was not launched, Playwright not
+  run): `BlocksEditor.zoomBy` against a real SVG (jsdom has no SVG matrices) and the anchor point
+  staying under the fingers.
+
+Please check by hand:
+1. Desktop app on the MacBook (WKWebView): pinch on blocks zooms smoothly around the pointer and
+   stops at 30 % / 200 %; two-finger slide pans in both directions; pinch on the text changes the
+   font size; pinch on the simulator, toolbar and port panel does nothing; the window never zooms
+   as a whole. Open question: whether WKWebView's gesture events carry `clientX/clientY` (if not,
+   the last pointer position is used, which should be the same place).
+2. Browser build in Chrome and Safari on the MacBook: the same; Ctrl + mouse wheel zooms blocks
+   in steps of at most 1.25x; the zoom +/-/reset buttons still work after pinching.
+3. Windows (WebView2, precision touchpad): pinch zooms the blocks and never the window.
+4. Text editor: the font size chosen by pinching is still there after restarting the app.
+
 ## Job: emoji replaced by icons (after Stage B)
 Owner's request: 把所有使用 emoji 的地方改成使用 icon (`docs/stages/job-icons.md`).
 - Found by a script over every tracked file (code point ranges: arrows, misc technical, geometric

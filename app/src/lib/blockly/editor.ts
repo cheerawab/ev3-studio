@@ -11,6 +11,7 @@ import { localizedDefinitions, toolboxJson, parseParams, validName, type Catalog
 import { registerCatalog, setDefinitions, setUndoTarget, withPermissiveChecks, shadowFor, type CallParam } from './register';
 import { declaredVariables, DECL_KINDS, type VarKind } from './fields';
 import { Patcher } from './patch';
+import { bindPinchZoom, zoomStep } from '../zoom';
 
 export interface BlocksEditorOptions {
   catalog: unknown;
@@ -26,6 +27,10 @@ const LOCALES: Record<Lang, Record<string, string>> = {
   'zh-Hant': ZhHant as unknown as Record<string, string>,
   en: En as unknown as Record<string, string>,
 };
+
+/** Zoom range of the block workspace (zoom buttons, pinch, Ctrl/Cmd + wheel). */
+export const BLOCKS_MIN_SCALE = 0.3;
+export const BLOCKS_MAX_SCALE = 2;
 
 const DECL_TYPE: Record<VarKind, string> = {
   number: 'ev3_decl_number',
@@ -53,6 +58,9 @@ export class BlocksEditor {
   /** Ids of the last loaded document -> ids of the blocks showing them (incremental loads keep
    * existing blocks). Cleared when the user edits (the shell then uses the workspace's own ids). */
   private alias = new Map<string, string>();
+  /** Unrounded workspace scale during a pinch (Blockly rounds the scale to 3 decimals). */
+  private pinchScale: number | null = null;
+  private unbindPinch: () => void;
 
   constructor(el: HTMLElement, opts: BlocksEditorOptions) {
     this.opts = opts;
@@ -73,7 +81,10 @@ export class BlocksEditor {
       sounds: true,
       trashcan: true,
       grid: { spacing: 24, length: 2, colour: '#dde3ec', snap: false },
-      zoom: { controls: true, wheel: false, startScale: 0.72, maxScale: 2, minScale: 0.3, scaleSpeed: 1.15, pinch: true },
+      // wheel: false = Blockly's own wheel handler only scrolls (two-finger slide / mouse wheel,
+      // both axes, Shift = sideways); pinch and Ctrl/Cmd + wheel are handled by bindPinchZoom below.
+      // pinch: true = two-finger pinch on a touch screen (pointer events).
+      zoom: { controls: true, wheel: false, startScale: 0.72, maxScale: BLOCKS_MAX_SCALE, minScale: BLOCKS_MIN_SCALE, scaleSpeed: 1.15, pinch: true },
       move: { scrollbars: true, drag: true, wheel: true },
       plugins: { connectionChecker: 'ev3_checker' },
     });
@@ -86,6 +97,11 @@ export class BlocksEditor {
     this.workspace.registerButtonCallback('EV3_NEW_BLOCK', () => void this.newMyBlock());
     this.workspace.addChangeListener((e) => this.onEvent(e));
     setUndoTarget({ onUndo: () => this.opts.onUndo(), onRedo: () => this.opts.onRedo() });
+    this.unbindPinch = bindPinchZoom(el, {
+      zoom: (f, x, y) => this.zoomBy(f, x, y),
+      // pinching over the toolbox or the flyout does nothing (the page does not zoom either)
+      accept: (t) => !(t instanceof Element && t.closest('.blocklyToolbox, .blocklyFlyout')),
+    });
   }
 
   // ---- contract ----------------------------------------------------------------------------------
@@ -212,6 +228,19 @@ export class BlocksEditor {
     Blockly.svgResize(this.workspace);
   }
 
+  /** Zooms by `factor` around a client point (pinch, Ctrl/Cmd + wheel), within the zoom range. */
+  zoomBy(factor: number, clientX: number, clientY: number): void {
+    const ws = this.workspace;
+    if (ws.isDragging()) return;
+    const z = ws.options.zoomOptions;
+    const step = zoomStep(this.pinchScale, ws.scale, factor, z.minScale, z.maxScale, 1000);
+    this.pinchScale = step.exact;
+    if (step.shown === ws.scale) return;
+    const p = Blockly.browserEvents.mouseToSvg({ clientX, clientY } as MouseEvent, ws.getParentSvg(), ws.getInverseScreenCTM());
+    // Blockly's zoom keeps the point under (x, y) fixed; newScale = scale * scaleSpeed^amount
+    ws.zoom(p.x, p.y, Math.log(step.shown / ws.scale) / Math.log(z.scaleSpeed));
+  }
+
   /** Scrolls so the top-left of the program is visible. */
   resetView(): void {
     const ws = this.workspace;
@@ -234,6 +263,7 @@ export class BlocksEditor {
 
   dispose(): void {
     clearTimeout(this.timer);
+    this.unbindPinch();
     setUndoTarget(null);
     this.workspace.dispose();
   }

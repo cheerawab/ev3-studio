@@ -10,6 +10,7 @@ import {
 import type { Lang, Layout, Ports, Sidecar } from './types';
 import { EXAMPLES } from './examples';
 import { askConfirm } from './dialog';
+import { normalizeFontSize } from './editor/view';
 
 export const ui = $state({
   examplesOpen: false,
@@ -249,7 +250,15 @@ function unb64(s: string): Uint8Array {
   return u;
 }
 
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+/** saveSettings after a short pause (a pinch changes the font size many times a second). */
+export function saveSettingsSoon(): void {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveSettings, 400);
+}
+
 export function saveSettings(): void {
+  clearTimeout(saveTimer);
   try {
     localStorage.setItem(
       'ev3studio.settings',
@@ -257,6 +266,7 @@ export function saveSettings(): void {
         lang: app.lang,
         lcdScale: app.settings.lcdScale,
         sound: app.settings.sound,
+        editorFontSize: app.settings.editorFontSize,
         fonts: app.settings.fontBmps.map((f) => (f ? b64(f) : null)),
       }),
     );
@@ -276,6 +286,7 @@ export function loadSettings(): void {
     }
     if (typeof s.lcdScale === 'number') app.settings.lcdScale = s.lcdScale;
     if (typeof s.sound === 'boolean') app.settings.sound = s.sound;
+    if (typeof s.editorFontSize === 'number') app.settings.editorFontSize = normalizeFontSize(s.editorFontSize);
     if (Array.isArray(s.fonts)) app.settings.fontBmps = s.fonts.map((f: string | null) => (f ? unb64(f) : null));
   } catch {
     /* ignore */

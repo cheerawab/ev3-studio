@@ -29,12 +29,19 @@
     onChange: (s: string) => onTextChange(s),
     onUndo: () => undo(),
     onRedo: () => redo(),
+    fontSize: app.settings.editorFontSize,
+    onFontSize: (px: number) => {
+      app.settings.editorFontSize = px;
+      act.saveSettingsSoon();
+    },
   };
+  let textEd: TextEditorClass | null = null;
 
   function blocksReady(ed: BlocksEditorLike) {
     attachBlocks(ed);
   }
   function textReady(ed: TextEditorClass) {
+    textEd = ed;
     attachText(ed);
   }
   function blocksChanged(doc: BlocksDoc) {
@@ -80,6 +87,7 @@
 
   onMount(() => {
     act.loadSettings();
+    textEd?.setFontSize(app.settings.editorFontSize);
     setLang(app.lang);
     app.desktop = isDesktop;
     void initPlatform();
