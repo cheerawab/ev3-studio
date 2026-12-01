@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ev3-ir",
+    "crates/ev3-lang",
+    "crates/ev3-bytecode",
+    "crates/ev3-compiler",
+    "crates/ev3-vm",
+    "crates/ev3-ev3g",
+    "crates/ev3-link",
+    "crates/ev3s",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+roxmltree = "0.20"
+png = "0.17"
+clap = { version = "4", features = ["derive"] }
+ev3-ir = { path = "crates/ev3-ir" }
+ev3-lang = { path = "crates/ev3-lang" }
+ev3-bytecode = { path = "crates/ev3-bytecode" }
+ev3-compiler = { path = "crates/ev3-compiler" }
+ev3-vm = { path = "crates/ev3-vm" }
+ev3-ev3g = { path = "crates/ev3-ev3g" }
+ev3-link = { path = "crates/ev3-link" }

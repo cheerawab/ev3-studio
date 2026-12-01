@@ -1,0 +1,82 @@
+// EV3 Studio golden test 3: subcalls with parameters, threads, arrays with handles
+HANDLE    Arr
+DATA16    Size
+DATAF     Result
+DATA8     Big0
+ARRAY8    Pad 300
+DATAF     Far
+
+vmthread  MAIN
+{
+  DATAF   X
+  DATA32  I
+  DATA8   L0
+  DATA8   L1
+  DATA8   L2
+  DATA8   L3
+  DATA8   L4
+  DATA8   L5
+  DATA8   L6
+  DATA8   L7
+  DATA8   L8
+  DATA8   L9
+  DATA8   L10
+  DATA8   L11
+  DATA8   L12
+  DATA8   L13
+  DATA8   L14
+  DATA8   L15
+  DATA8   L16
+  DATA8   L17
+  DATA8   L18
+  DATA8   L19
+  DATA8   L20
+  DATA8   L21
+  DATA8   L22
+  DATA8   L23
+  DATAF   Deep
+  ARRAY(CREATEF,5,Arr)
+  ARRAY(INIT8,Arr,0,3,1,2,3)
+  ARRAY(FILL,Arr,0F)
+  ARRAY_WRITE(Arr,2,1.5F)
+  ARRAY_READ(Arr,2,X)
+  ARRAY(SIZE,Arr,I)
+  ARRAY(RESIZE,Arr,10)
+  MOVEF_F(Deep,X)
+  MOVEF_F(Far,X)
+  INIT_BYTES(L0,4,1,2,3,4)
+  OBJECT_START(WORKER)
+  CALL(SQUARE,2F,Result)
+  CALL(SHOW,'Hi',X)
+  CALL(NOPARAMS)
+  OBJECT_WAIT(WORKER)
+  ARRAY(DELETE,Arr)
+  PROGRAM_STOP(-1)
+}
+
+vmthread  WORKER
+{
+  DATA32  T
+  TIMER_WAIT(100,T)
+  TIMER_READY(T)
+}
+
+subcall   SQUARE
+{
+  IN_F    V
+  OUT_F   R
+  MULF(V,V,R)
+}
+
+subcall   SHOW
+{
+  IN_S    Text 16
+  IO_F    N
+  UI_DRAW(TEXT,FG_COLOR,0,0,Text)
+  ADDF(N,1F,N)
+}
+
+subcall   NOPARAMS
+{
+  UI_DRAW(UPDATE)
+}

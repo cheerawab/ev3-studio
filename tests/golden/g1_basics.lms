@@ -1,0 +1,69 @@
+// EV3 Studio golden test 1: constants, variables, arithmetic, jumps (our own source, MIT)
+define    BIG       100000
+define    NEG       -1000
+define    TWICE     BIG * 2 + 1
+DATA8     G8
+DATA16    G16
+DATA32    G32
+DATAF     GF
+DATA8     G8b
+DATAS     Name 12
+ARRAY8    Buf 40
+DATAF     Far
+
+vmthread  MAIN
+{
+  DATA8   A
+  DATA16  B
+  DATA32  C
+  DATAF   F
+  DATAF   F2
+  DATA8   Flag
+  DATAS   Str 20
+  MOVE8_8(31,A)
+  MOVE8_8(-31,A)
+  MOVE8_8(32,A)
+  MOVE8_8(-128,A)
+  MOVE16_16(1000,B)
+  MOVE16_16(NEG,B)
+  MOVE32_32(BIG,C)
+  MOVE32_32(TWICE,C)
+  MOVE32_32(-100000,C)
+  MOVEF_F(1.5F,F)
+  MOVEF_F(-0.25F,F2)
+  MOVEF_F(0F,F2)
+  ADDF(F,F2,F)
+  SUBF(F,1.0F,F)
+  MULF(F,F,GF)
+  DIVF(GF,3F,GF)
+  MOVE8_F(A,F)
+  MOVEF_32(F,C)
+  MOVE32_8(C,G8)
+  MOVE16_32(G16,G32)
+  MOVE8_8(G8b,A)
+  MOVEF_F(Far,F)
+  STRINGS(DUPLICATE,'Hello world',Str)
+  STRINGS(DUPLICATE,'it\'s',Name)
+  CP_LTF(F,F2,Flag)
+  JR_FALSE(Flag,Skip)
+  ADD8(A,1,A)
+Skip:
+  JR_LTF(F,10F,Skip)
+  JR_EQ8(A,0,Done)
+Back:
+  SUB32(C,1,C)
+  JR_GT32(C,0,Back)
+Done:
+  MATH(SQRT,F,F2)
+  MATH(FLOOR,F,F2)
+  MATH(MOD,F,3F,F2)
+  MATH(POW,F,2F,F2)
+  MATH(NEGATE,F,F2)
+  AND8(Flag,1,Flag)
+  OR8(Flag,A,Flag)
+  XOR8(Flag,A,Flag)
+  RL8(A,1,A)
+  RANDOM(0,10,A)
+  JR(End)
+End:
+}
