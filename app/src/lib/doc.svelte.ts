@@ -114,7 +114,11 @@ function commit(): void {
 /** Rebuilds the block workspace from app.source (incrementally unless `full`). False when the text
  * has syntax errors. */
 export function syncBlocksFromSource(full = false): boolean {
-  if (!blocks) return false;
+  // no block editor attached yet: not a syntax error; attachBlocks() syncs when it arrives
+  if (!blocks) {
+    blocksStale = true;
+    return true;
+  }
   const r = core.textToBlocks(app.source, $state.snapshot(app.layout) as Layout, app.lang);
   if (!r.doc) {
     docState.textBroken = true;
