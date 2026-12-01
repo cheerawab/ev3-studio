@@ -7,12 +7,33 @@
   import { brickState } from '../lib/platform/brickState.svelte';
   import * as act from '../lib/actions.svelte';
   import type { EditorMode } from '../lib/types';
+  import FilePlus from '@lucide/svelte/icons/file-plus';
+  import FolderOpen from '@lucide/svelte/icons/folder-open';
+  import Save from '@lucide/svelte/icons/save';
+  import BookOpen from '@lucide/svelte/icons/book-open';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
+  import Redo2 from '@lucide/svelte/icons/redo-2';
+  import Blocks from '@lucide/svelte/icons/blocks';
+  import Code from '@lucide/svelte/icons/code';
+  import Columns2 from '@lucide/svelte/icons/columns-2';
+  import Package from '@lucide/svelte/icons/package';
+  import Binary from '@lucide/svelte/icons/binary';
+  import CardSim from '@lucide/svelte/icons/card-sim';
+  import Plug from '@lucide/svelte/icons/plug';
+  import PlugZap from '@lucide/svelte/icons/plug-zap';
+  import Download from '@lucide/svelte/icons/download';
+  import Play from '@lucide/svelte/icons/play';
+  import Square from '@lucide/svelte/icons/square';
+  import Settings from '@lucide/svelte/icons/settings';
 
   // re-evaluate labels when the language changes
   const tr = (k: string) => (app.lang, t(k));
   const desktop = $derived(app.desktop && platform.brick !== null);
   const running = $derived(sim.status === 'running');
   const modes: EditorMode[] = ['blocks', 'text', 'split'];
+  const MODE_ICON: Record<EditorMode, typeof Blocks> = { blocks: Blocks, text: Code, split: Columns2 };
+  /** toolbar icon size (px) */
+  const S = 16;
 </script>
 
 <header class="toolbar" role="toolbar">
@@ -22,21 +43,22 @@
   </div>
 
   <div class="group">
-    <button onclick={act.newProgram} title={tr('tb.new_tip')} data-testid="tb-new"><span class="ic">📄</span>{tr('tb.new')}</button>
-    <button onclick={act.openFile} title={tr('tb.open_tip')} data-testid="tb-open"><span class="ic">📂</span>{tr('tb.open')}</button>
-    <button onclick={() => act.save(false)} title={tr('tb.save_tip')} data-testid="tb-save"><span class="ic">💾</span>{tr('tb.save')}</button>
-    <button onclick={() => (act.ui.examplesOpen = true)} title={tr('tb.examples_tip')} data-testid="tb-examples"><span class="ic">⭐</span>{tr('tb.examples')}</button>
+    <button onclick={act.newProgram} title={tr('tb.new_tip')} data-testid="tb-new"><FilePlus size={S} aria-hidden="true" />{tr('tb.new')}</button>
+    <button onclick={act.openFile} title={tr('tb.open_tip')} data-testid="tb-open"><FolderOpen size={S} aria-hidden="true" />{tr('tb.open')}</button>
+    <button onclick={() => act.save(false)} title={tr('tb.save_tip')} data-testid="tb-save"><Save size={S} aria-hidden="true" />{tr('tb.save')}</button>
+    <button onclick={() => (act.ui.examplesOpen = true)} title={tr('tb.examples_tip')} data-testid="tb-examples"><BookOpen size={S} aria-hidden="true" />{tr('tb.examples')}</button>
   </div>
 
   <div class="group">
-    <button onclick={act.undo} disabled={!docState.canUndo} title={tr('tb.undo_tip')} data-testid="tb-undo" aria-label={tr('tb.undo')}>↶</button>
-    <button onclick={act.redo} disabled={!docState.canRedo} title={tr('tb.redo_tip')} data-testid="tb-redo" aria-label={tr('tb.redo')}>↷</button>
+    <button onclick={act.undo} disabled={!docState.canUndo} title={tr('tb.undo_tip')} data-testid="tb-undo" aria-label={tr('tb.undo')}><Undo2 size={S} aria-hidden="true" /></button>
+    <button onclick={act.redo} disabled={!docState.canRedo} title={tr('tb.redo_tip')} data-testid="tb-redo" aria-label={tr('tb.redo')}><Redo2 size={S} aria-hidden="true" /></button>
   </div>
 
   <div class="modes" role="tablist" title={tr('mode.tip')}>
     {#each modes as m (m)}
+      {@const ModeIcon = MODE_ICON[m]}
       <button role="tab" aria-selected={app.mode === m} class:active={app.mode === m} onclick={() => act.setMode(m)} data-testid={`mode-${m}`}>
-        {tr(`mode.${m}`)}
+        <ModeIcon size={S} aria-hidden="true" />{tr(`mode.${m}`)}
       </button>
     {/each}
   </div>
@@ -44,29 +66,29 @@
   <div class="spacer"></div>
 
   <div class="group">
-    <button onclick={act.exportEv3} title={tr('tb.export_tip')} data-testid="tb-export"><span class="ic">📦</span>{tr('tb.export')}</button>
-    <button onclick={act.compileRbf} title={tr('tb.compile_tip')} data-testid="tb-compile"><span class="ic">⚙️</span>{tr('tb.compile')}</button>
-    <button onclick={act.saveToSd} title={tr('tb.sd_tip')} data-testid="tb-sd"><span class="ic">💳</span>{tr('tb.sd')}</button>
+    <button onclick={act.exportEv3} title={tr('tb.export_tip')} data-testid="tb-export"><Package size={S} aria-hidden="true" />{tr('tb.export')}</button>
+    <button onclick={act.compileRbf} title={tr('tb.compile_tip')} data-testid="tb-compile"><Binary size={S} aria-hidden="true" />{tr('tb.compile')}</button>
+    <button onclick={act.saveToSd} title={tr('tb.sd_tip')} data-testid="tb-sd"><CardSim size={S} aria-hidden="true" />{tr('tb.sd')}</button>
   </div>
 
   <div class="group">
     <button onclick={act.connectBrick} class:dim={!desktop} title={desktop ? tr('tb.connect_tip') : tr('tb.desktop_only')} data-testid="tb-connect">
-      <span class="ic">{brickState.connected ? '🟢' : '🔌'}</span>{brickState.connected ? brickState.name || tr('tb.connect') : tr('tb.connect')}
+      {#if brickState.connected}<PlugZap class="connected" size={S} aria-hidden="true" />{:else}<Plug size={S} aria-hidden="true" />{/if}{brickState.connected ? brickState.name || tr('tb.connect') : tr('tb.connect')}
     </button>
     <button onclick={act.downloadAndRun} class:dim={!desktop} title={desktop ? tr('tb.download_tip') : tr('tb.desktop_only')} data-testid="tb-download">
-      <span class="ic">⬇️</span>{tr('tb.download')}
+      <Download size={S} aria-hidden="true" />{tr('tb.download')}
     </button>
   </div>
 
   <div class="group run">
     {#if running}
-      <button class="stop" onclick={act.stopSim} title={tr('tb.stop_tip')} data-testid="tb-stop">■ {tr('tb.stop')}</button>
+      <button class="stop" onclick={act.stopSim} title={tr('tb.stop_tip')} data-testid="tb-stop"><Square size={S} fill="currentColor" aria-hidden="true" />{tr('tb.stop')}</button>
     {:else}
-      <button class="go" onclick={act.simulate} title={tr('tb.run_tip')} data-testid="tb-run">▶ {tr('tb.run')}</button>
+      <button class="go" onclick={act.simulate} title={tr('tb.run_tip')} data-testid="tb-run"><Play size={S} fill="currentColor" aria-hidden="true" />{tr('tb.run')}</button>
     {/if}
   </div>
 
-  <button class="icon" onclick={() => (act.ui.settingsOpen = true)} title={tr('tb.settings_tip')} aria-label={tr('tb.settings')} data-testid="tb-settings">⚙</button>
+  <button class="icon" onclick={() => (act.ui.settingsOpen = true)} title={tr('tb.settings_tip')} aria-label={tr('tb.settings')} data-testid="tb-settings"><Settings size={S} aria-hidden="true" /></button>
 </header>
 
 <style>
@@ -85,7 +107,8 @@
   button:hover:not(:disabled) { background: #56647d; }
   button:disabled { opacity: 0.4; cursor: default; }
   button.dim { opacity: 0.6; }
-  .ic { font-size: 14px; }
+  button :global(svg) { flex: none; }
+  button :global(svg.connected) { color: #7ee2a0; }
   .modes { display: flex; background: #435066; border-radius: 8px; padding: 2px; }
   .modes button { background: transparent; padding: 5px 12px; }
   .modes button.active { background: var(--accent); color: #1f2933; font-weight: 700; }
@@ -93,6 +116,6 @@
   .go:hover:not(:disabled) { background: #33a853; }
   .stop { background: #d62828; font-weight: 700; padding: 6px 14px; }
   .stop:hover:not(:disabled) { background: #e5383b; }
-  .icon { font-size: 17px; padding: 4px 9px; }
+  .icon { padding: 6px 8px; }
   @media (max-width: 1560px) { .name { display: none; } }
 </style>

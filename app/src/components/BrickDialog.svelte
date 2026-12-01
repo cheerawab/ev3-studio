@@ -4,6 +4,15 @@
   import { platform } from '../lib/platform';
   import { brickState } from '../lib/platform/brickState.svelte';
   import type { BrickInfo } from '../lib/platform/types';
+  import Usb from '@lucide/svelte/icons/usb';
+  import Wifi from '@lucide/svelte/icons/wifi';
+  import Bluetooth from '@lucide/svelte/icons/bluetooth';
+  import X from '@lucide/svelte/icons/x';
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import Square from '@lucide/svelte/icons/square';
+  import Search from '@lucide/svelte/icons/search';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import OctagonX from '@lucide/svelte/icons/octagon-x';
 
   let { open, onClose }: { open: boolean; onClose: () => void } = $props();
   const tr = (k: string, a?: Record<string, string | number>) => (app.lang, t(k, a));
@@ -15,7 +24,7 @@
   let scanned = $state(false);
   let serialPath = $state('');
 
-  const ICON: Record<BrickInfo['kind'], string> = { usb: '🔌', wifi: '📶', serial: '🔵' };
+  const KIND_ICON: Record<BrickInfo['kind'], typeof Usb> = { usb: Usb, wifi: Wifi, serial: Bluetooth };
 
   async function scan() {
     const b = platform.brick;
@@ -79,30 +88,31 @@
     <div class="dialog" role="dialog" aria-modal="true" aria-label={tr('desktop.brick_title')} data-testid="brick-dialog">
       <header>
         <h2>{tr('desktop.brick_title')}</h2>
-        <button class="x" onclick={onClose} aria-label={tr('desktop.close')}>✕</button>
+        <button class="x" onclick={onClose} aria-label={tr('desktop.close')} title={tr('desktop.close')}><X size={16} aria-hidden="true" /></button>
       </header>
 
       {#if brickState.connected}
         <div class="connected">
-          <div class="big">✅ {tr('desktop.connected', { name: brickState.name })}</div>
+          <div class="big"><CircleCheck class="ok" size={18} aria-hidden="true" />{tr('desktop.connected', { name: brickState.name })}</div>
           <div class="muted">
             {#if brickState.firmware}{tr('desktop.firmware', { fw: brickState.firmware })} · {/if}{tr('desktop.battery', { pct: brickState.battery })}
           </div>
           <div class="row">
-            <button onclick={stopProgram}>■ {tr('desktop.stop_program')}</button>
+            <button onclick={stopProgram}><Square size={14} fill="currentColor" aria-hidden="true" />{tr('desktop.stop_program')}</button>
             <button onclick={disconnect}>{tr('desktop.disconnect')}</button>
           </div>
         </div>
       {:else}
         <div class="row">
-          <button class="primary" onclick={scan} disabled={scanning}>🔍 {tr('desktop.scan')}</button>
+          <button class="primary" onclick={scan} disabled={scanning}><Search size={14} aria-hidden="true" />{tr('desktop.scan')}</button>
           {#if scanning}<span class="muted">{tr('desktop.scanning')}</span>{/if}
         </div>
         {#if found.length}
           <ul class="list">
             {#each found as b (b.kind + b.id)}
+              {@const KindIcon = KIND_ICON[b.kind]}
               <li>
-                <span class="kind">{ICON[b.kind]} {tr(`desktop.kind_${b.kind}`)}</span>
+                <span class="kind"><KindIcon size={14} aria-hidden="true" />{tr(`desktop.kind_${b.kind}`)}</span>
                 <span class="name">{b.name}</span>
                 {#if b.detail}<span class="muted small">{b.detail}</span>{/if}
                 <button class="primary" disabled={!!busy} onclick={() => connect(b)}>
@@ -127,8 +137,8 @@
           <li>{tr('desktop.hint_bt')}</li>
         </ul>
       {/if}
-      {#each brickState.warnings as w, i (i)}<p class="warn">⚠️ {w}</p>{/each}
-      {#if error}<p class="error">⛔ {error}</p>{/if}
+      {#each brickState.warnings as w, i (i)}<p class="warn"><TriangleAlert size={14} aria-hidden="true" />{w}</p>{/each}
+      {#if error}<p class="error"><OctagonX size={14} aria-hidden="true" />{error}</p>{/if}
     </div>
   </div>
 {/if}
@@ -138,21 +148,25 @@
   .dialog { background: #fff; border-radius: 12px; padding: 16px 20px 20px; width: min(560px, 94vw); max-height: 90vh; overflow: auto; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
   header { display: flex; align-items: center; margin-bottom: 10px; }
   h2 { margin: 0; font-size: 20px; flex: 1; }
-  .x { border: 0; background: none; font-size: 18px; cursor: pointer; }
+  .x { border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 4px; min-height: 0; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
-  button { border: 1px solid var(--border); border-radius: 8px; padding: 7px 14px; background: #f3f5f9; cursor: pointer; font-size: 14px; min-height: 36px; }
+  button { border: 1px solid var(--border); border-radius: 8px; padding: 7px 14px; background: #f3f5f9; cursor: pointer; font-size: 14px; min-height: 36px;
+    display: inline-flex; align-items: center; gap: 6px; }
   button.primary { background: var(--accent); border-color: var(--accent); font-weight: 700; }
   button:disabled { opacity: 0.5; cursor: default; }
   .list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
-  .kind { white-space: nowrap; font-size: 13px; }
+  .kind { white-space: nowrap; font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
   .name { font-weight: 700; flex: 1; }
   .serial { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 13px; }
   .serial input { flex: 1; min-width: 160px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
   .hints { font-size: 12.5px; color: #3e4c59; padding-left: 18px; line-height: 1.55; margin: 12px 0 0; }
   .muted { color: var(--muted); font-size: 13px; }
   .small { font-size: 12px; }
-  .connected .big { font-size: 17px; font-weight: 700; margin: 6px 0; }
+  .connected .big { font-size: 17px; font-weight: 700; margin: 6px 0; display: flex; align-items: center; gap: 6px; }
+  .big :global(svg.ok) { color: var(--ok); flex: none; }
   .error { color: var(--error); font-size: 14px; }
   .warn { color: #8a5a00; font-size: 13px; }
+  .error, .warn { display: flex; align-items: flex-start; gap: 6px; }
+  .error :global(svg), .warn :global(svg) { flex: none; margin-top: 2px; }
 </style>

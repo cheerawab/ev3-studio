@@ -724,7 +724,7 @@ pub(crate) static MESSAGES: &[(&str, &str, &str)] = &[
     ("EV3_STOP_TIP", "結束整個程式。", "End the whole program."),
     ("EV3_COMMENT", "註解 %1", "note %1"),
     ("EV3_COMMENT_TIP", "寫給人看的說明，不會執行。", "A note for people to read; it does nothing."),
-    ("EV3_UNSUPPORTED", "⚠ EV3-G 積木（無法執行）%1", "⚠ EV3-G block (cannot run) %1"),
+    ("EV3_UNSUPPORTED", "EV3-G 積木（無法執行）%1", "EV3-G block (cannot run) %1"),
     ("EV3_UNSUPPORTED_TIP", "從 EV3-G 匯入的積木，EV3 Studio 無法執行它，只會在匯出 .ev3 時原封不動保留。", "A block imported from EV3-G. EV3 Studio cannot run it; it is kept unchanged when exporting to .ev3."),
     // motors
     ("EV3_MOTOR_ON_FOR", "%1 馬達 %2 以 %3 % 功率轉 %4 %5 然後 %6", "%1 motor %2 run at %3 % power for %4 %5 then %6"),

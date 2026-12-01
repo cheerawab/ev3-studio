@@ -674,3 +674,31 @@ fn write_fixtures() {
     let doc = program_to_blocks(&every_construct(), None);
     std::fs::write(format!("{dir}/blocks-every.json"), serde_json::to_string(&doc).unwrap()).unwrap();
 }
+
+/// Every string the block catalog sends to the GUI (labels, tooltips, drop-down texts, category
+/// names) is plain text: icons belong to the GUI components, not to the message tables.
+#[test]
+fn catalog_strings_have_no_emoji() {
+    fn walk(v: &Value, path: &str, bad: &mut Vec<String>) {
+        match v {
+            Value::String(s) => {
+                if let Some(c) = ev3_ir::i18n::find_emoji(s) {
+                    bad.push(format!("{path}: {c:?} in {s:?}"));
+                }
+            }
+            Value::Array(a) => a.iter().enumerate().for_each(|(i, x)| walk(x, &format!("{path}[{i}]"), bad)),
+            Value::Object(o) => o.iter().for_each(|(k, x)| walk(x, &format!("{path}.{k}"), bad)),
+            _ => {}
+        }
+    }
+    let mut bad = Vec::new();
+    for (k, zh, en) in MESSAGES {
+        for s in [zh, en] {
+            if let Some(c) = ev3_ir::i18n::find_emoji(s) {
+                bad.push(format!("MESSAGES {k}: {c:?} in {s:?}"));
+            }
+        }
+    }
+    walk(&catalog::catalog(), "catalog", &mut bad);
+    assert!(bad.is_empty(), "emoji in UI strings:\n{}", bad.join("\n"));
+}

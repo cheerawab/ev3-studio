@@ -1,4 +1,5 @@
 <script lang="ts">
+  import X from '@lucide/svelte/icons/x';
   import { app } from '../lib/state.svelte';
   import { t, LANGS } from '../lib/i18n';
   import { ui, changeLang, pickFonts, clearFonts, saveSettings } from '../lib/actions.svelte';
@@ -17,7 +18,7 @@
 <svelte:window onkeydown={onKey} />
 <div class="overlay" role="presentation" onclick={(e) => e.target === e.currentTarget && (ui.settingsOpen = false)}>
   <div class="dialog" role="dialog" aria-modal="true" aria-label={tr('set.title')} data-testid="settings">
-    <header><h2>{tr('set.title')}</h2><button class="x" onclick={() => (ui.settingsOpen = false)} aria-label={tr('set.close')}>✕</button></header>
+    <header><h2>{tr('set.title')}</h2><button class="x" onclick={() => (ui.settingsOpen = false)} aria-label={tr('set.close')} title={tr('set.close')}><X size={16} aria-hidden="true" /></button></header>
 
     <section>
       <h3>{tr('set.lang')}</h3>
@@ -72,7 +73,7 @@
   header { display: flex; align-items: center; }
   h2 { margin: 0; font-size: 20px; flex: 1; }
   h3 { font-size: 14px; margin: 16px 0 6px; }
-  .x { border: 0; background: none; font-size: 18px; cursor: pointer; }
+  .x { border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 4px; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .radio { display: inline-flex; gap: 5px; align-items: center; }
   .help { font-size: 13px; color: #3e4c59; margin: 0 0 8px; line-height: 1.5; }

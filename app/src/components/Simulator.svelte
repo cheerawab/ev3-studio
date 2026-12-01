@@ -8,6 +8,11 @@
   import { MOTOR_PORTS, SENSOR_PORTS } from '../lib/types';
   import LcdCanvas from './sim/LcdCanvas.svelte';
   import BrickButtons from './sim/BrickButtons.svelte';
+  import Play from '@lucide/svelte/icons/play';
+  import Pause from '@lucide/svelte/icons/pause';
+  import Square from '@lucide/svelte/icons/square';
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
   const tr = (k: string, a?: Record<string, string | number>) => t(k, a, app.lang);
 
@@ -43,9 +48,12 @@
     keyHeld.clear();
   }
 
-  const icon = $derived(
-    sim.paused ? '❚❚' : sim.status === 'running' ? '▶' : sim.status === 'finished' ? '✓' : sim.status === 'error' ? '⚠' : '■',
+  /** status pill icon: paused, running, finished, error, otherwise idle (stopped) */
+  const StateIcon = $derived(
+    sim.paused ? Pause : sim.status === 'running' ? Play : sim.status === 'finished' ? CircleCheck : sim.status === 'error' ? TriangleAlert : Square,
   );
+  /** solid glyphs (play, pause, stop square) are filled; outline icons (check, warning) are not */
+  const stateFilled = $derived(sim.paused || sim.status === 'running' || sim.status === 'idle');
   const stateLabel = $derived(sim.paused ? tr('sim.status.paused') : tr(`sim.status.${sim.status}`));
 
   function fmtTime(s: number): string {
@@ -67,12 +75,12 @@
 <section class="sim" aria-label={tr('sim.title')}>
   <div class="bar">
     <span class="state s-{sim.paused ? 'paused' : sim.status}" title={tr('sim.statusHelp')} data-testid="sim-state">
-      <span class="icon" aria-hidden="true">{icon}</span>{stateLabel}
+      <StateIcon size={14} fill={stateFilled ? 'currentColor' : 'none'} aria-hidden="true" />{stateLabel}
     </span>
     <span class="name" title={sim.programName}>{sim.status === 'idle' ? '' : sim.programName}</span>
     <span class="time" title={tr('sim.timeHelp')} data-testid="sim-time">{timeText}</span>
     {#if sim.status === 'running'}
-      <button class="stop" title={tr('sim.stopHelp')} onclick={() => sim.stop()} data-testid="sim-stop">■ {tr('sim.stop')}</button>
+      <button class="stop" title={tr('sim.stopHelp')} onclick={() => sim.stop()} data-testid="sim-stop"><Square size={14} fill="currentColor" aria-hidden="true" />{tr('sim.stop')}</button>
     {/if}
   </div>
 
@@ -161,8 +169,8 @@
     font-weight: 600;
     white-space: nowrap;
   }
-  .state .icon {
-    font-size: 11px;
+  .state :global(svg) {
+    flex: none;
   }
   .state.s-running {
     background: #e3f5e8;
@@ -194,6 +202,9 @@
     font-size: 14px;
   }
   .stop {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     border: 1px solid var(--border, #d9dee8);
     background: #fff;
     border-radius: 6px;

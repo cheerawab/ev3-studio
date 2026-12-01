@@ -161,7 +161,7 @@ export class BlocksEditor {
       const b = this.resolve(d.blockId);
       if (!b) continue;
       const list = byBlock.get(b) ?? [];
-      list.push((d.severity === 'error' ? '⛔ ' : '⚠️ ') + d.message);
+      list.push(t(d.severity === 'error' ? 'diag.item_error' : 'diag.item_warning', { msg: d.message }));
       byBlock.set(b, list);
     }
     Blockly.Events.disable();

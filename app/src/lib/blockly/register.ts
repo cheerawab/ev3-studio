@@ -4,6 +4,7 @@
 import * as Blockly from 'blockly/core';
 import type { Catalog, Json } from './catalog';
 import { registerFields } from './fields';
+import { t } from '../i18n';
 
 /** Localised definitions used by `init()` of every block type (swapped on language change). */
 let defs = new Map<string, Json>();
@@ -89,6 +90,25 @@ const callMutator = {
 };
 
 type UnsupportedBlock = Blockly.Block & { ev3Unsupported?: { target: string; xml: string } };
+
+/**
+ * Lucide "triangle-alert" (ISC licence, https://lucide.dev), white outline, shown in front of the
+ * label of an imported EV3-G block that cannot run. Blockly fields cannot host Svelte components,
+ * so the icon is an SVG data URI built from Lucide's path data.
+ */
+export const WARNING_ICON_URI =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" ' +
+      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>' +
+      '<path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
+  );
+
+/** Runs when an unsupported block is created (after its label fields exist). */
+function unsupportedInit(this: Blockly.Block): void {
+  this.inputList[0]?.insertFieldAt(0, new Blockly.FieldImage(WARNING_ICON_URI, 16, 16, t('diag.sev_warning')));
+}
 
 const unsupportedMutator = {
   saveExtraState(this: UnsupportedBlock) {
@@ -177,7 +197,7 @@ export function registerCatalog(c: Catalog): Blockly.Theme {
     done = true;
     registerFields();
     Blockly.Extensions.registerMutator('ev3_call_mutator', callMutator);
-    Blockly.Extensions.registerMutator('ev3_unsupported_mutator', unsupportedMutator);
+    Blockly.Extensions.registerMutator('ev3_unsupported_mutator', unsupportedMutator, unsupportedInit);
     Blockly.registry.register(Blockly.registry.Type.CONNECTION_CHECKER, 'ev3_checker', Ev3ConnectionChecker, true);
     registerUndo();
   }

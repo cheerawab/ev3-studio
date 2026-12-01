@@ -6,6 +6,10 @@
   import { t } from '../../lib/i18n';
   import { sim, type SimButton } from '../../lib/sim/controller.svelte';
   import { LED_CSS, ledInfo } from '../../lib/sim/led';
+  import ChevronUp from '@lucide/svelte/icons/chevron-up';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
 
   interface Props {
     /** Focus the brick (keyboard input) when a button is pressed. */
@@ -40,12 +44,12 @@
     sim.pressButton(b, false);
   }
 
-  const pad: { b: SimButton; cls: string; glyph: string }[] = [
-    { b: 'up', cls: 'up', glyph: '▲' },
-    { b: 'left', cls: 'left', glyph: '◀' },
-    { b: 'enter', cls: 'enter', glyph: '' },
-    { b: 'right', cls: 'right', glyph: '▶' },
-    { b: 'down', cls: 'down', glyph: '▼' },
+  const pad: { b: SimButton; cls: string; icon: typeof ChevronUp | null }[] = [
+    { b: 'up', cls: 'up', icon: ChevronUp },
+    { b: 'left', cls: 'left', icon: ChevronLeft },
+    { b: 'enter', cls: 'enter', icon: null },
+    { b: 'right', cls: 'right', icon: ChevronRight },
+    { b: 'down', cls: 'down', icon: ChevronDown },
   ];
 </script>
 
@@ -87,7 +91,7 @@
           onpointerleave={up}
           oncontextmenu={(e) => e.preventDefault()}
         >
-          <span aria-hidden="true">{k.glyph}</span>
+          {#if k.icon}<k.icon size={18} strokeWidth={3} aria-hidden="true" />{/if}
         </button>
       {/each}
     </div>

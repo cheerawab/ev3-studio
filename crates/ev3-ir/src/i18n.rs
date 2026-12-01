@@ -90,3 +90,35 @@ pub fn tr(lang: Lang, key: &str) -> Option<&'static str> {
         Lang::En => m.2,
     })
 }
+
+/// Code point ranges of emoji, pictographs and symbol glyphs (arrows, geometric shapes such as
+/// the play triangle U+25B6 and stop square U+25A0, the gear U+2699, check marks, ...). UI
+/// strings are plain text: icons are drawn by the GUI components (Lucide), never put into message
+/// tables. Keep in sync with `app/tests/no-emoji.test.ts`.
+pub const EMOJI_RANGES: &[(u32, u32)] = &[
+    (0x2190, 0x21FF),   // arrows (incl. undo/redo arrows U+21B6, U+21B7)
+    (0x2300, 0x23FF),   // miscellaneous technical (media control symbols)
+    (0x2460, 0x24FF),   // enclosed alphanumerics
+    (0x25A0, 0x25FF),   // geometric shapes (squares, triangles, circles)
+    (0x2600, 0x26FF),   // miscellaneous symbols (gear, warning sign, stars, no entry)
+    (0x2700, 0x27BF),   // dingbats (check marks, multiplication x, raised hand)
+    (0x27F0, 0x27FF),   // supplemental arrows A
+    (0x2900, 0x297F),   // supplemental arrows B
+    (0x2B00, 0x2BFF),   // miscellaneous symbols and arrows (bold arrows, star)
+    (0x1F000, 0x1FAFF), // emoji and pictographs
+    (0xFE0F, 0xFE0F),   // emoji presentation selector
+    (0x200D, 0x200D),   // zero width joiner (emoji sequences)
+    (0x203C, 0x203C),   // double exclamation mark
+    (0x2049, 0x2049),   // exclamation question mark
+    (0x2139, 0x2139),   // information source
+    (0x3297, 0x3297),   // circled ideograph congratulation
+    (0x3299, 0x3299),   // circled ideograph secret
+];
+
+/// First emoji / pictograph / symbol glyph in `s` (see [`EMOJI_RANGES`]), if any.
+pub fn find_emoji(s: &str) -> Option<char> {
+    s.chars().find(|c| {
+        let c = *c as u32;
+        EMOJI_RANGES.iter().any(|&(lo, hi)| (lo..=hi).contains(&c))
+    })
+}

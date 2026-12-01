@@ -3,6 +3,59 @@
 Stage B (GUI: Tauri 2 + Svelte 5 + Blockly, core in WebAssembly) – done. Stage A (Rust core)
 details follow further below.
 
+## Job: emoji replaced by icons (after Stage B)
+Owner's request: 把所有使用 emoji 的地方改成使用 icon (`docs/stages/job-icons.md`).
+- Found by a script over every tracked file (code point ranges: arrows, misc technical, geometric
+  shapes, misc symbols, dingbats, symbols & arrows, U+1F000–1FAFF, VS16, ZWJ). Hits outside docs
+  were only in `app/src` (9 components, `examples.ts`, `blockly/editor.ts`, 3 i18n tables) and
+  one Rust table entry (`EV3_UNSUPPORTED` in ev3-blocks). None in `app/index.html`, ev3-ir
+  messages, the Tauri crate (its errors are codes translated by `i18n/desktop.ts`) or README.
+- Icons: **Lucide** via `@lucide/svelte` 1.85 (ISC), one import per icon (verified: the
+  production bundle contains exactly the 35 icons used), `currentColor`, 16 px in the toolbar and
+  for icon-only buttons, 14 px inline (larger only for the "connected" heading 18 px, the brick pad 18 px and the example cards 34 px), `aria-hidden="true"`; buttons keep their text label, icon-only buttons have
+  `aria-label` + tooltip.
+- i18n strings are plain text now (`diag.none` "沒有問題", `sim.statusHelp`, `sim.stopHelp`,
+  `sim.idleHint`, `sim.motor.pending`, `desktop.hint_wifi` "主機設定 > WiFi"); new keys
+  `diag.sev_error/sev_warning` (accessible name of the severity icon) and
+  `diag.item_error/item_warning` (prefix of the Blockly warning bubble, was an emoji).
+- Unsupported EV3-G block: label is plain text; a Lucide warning triangle is drawn in front of it
+  as a Blockly `FieldImage` (SVG data URI from Lucide's path data, not serialized).
+- Docs: emoji in STATUS.md and `docs/stages/stageB.md` replaced by words. Arrows (→ ⇄) and the
+  ⌘ key name in prose docs and Rust comments were kept (out of scope by the job description).
+  `docs/stages/job-icons.md` itself lists the old emoji on purpose and is unchanged.
+- Tests that fail on any emoji: `app/tests/no-emoji.test.ts` (every `app/src/**/*.svelte|ts`
+  file, `app/index.html`, every i18n entry in both languages, the `MESSAGES` tables of
+  `crates/ev3-ir/src/i18n.rs` and `crates/ev3-blocks/src/catalog.rs`, and the block catalog
+  returned by the WASM core – this last one failed against the old WASM build, as intended);
+  Rust: `ev3-ir` `messages_are_plain_text_without_emoji` + `find_emoji_detects_symbols_but_not_text`,
+  `ev3-blocks` `catalog_strings_have_no_emoji` (walks the whole catalog JSON). Shared ranges:
+  `ev3_ir::i18n::EMOJI_RANGES` (the TS test keeps a copy). Nothing is allow-listed.
+
+| check (this job) | result |
+|---|---|
+| `PATH=/opt/homebrew/opt/openjdk/bin:$PATH cargo test --workspace` | **238 passed, 0 failed, 1 ignored** (+3) |
+| `cargo clippy --workspace --all-targets` | no warnings |
+| `npm run check` | 0 errors, 0 warnings |
+| `npm run test` | **64 passed** in 11 files (+5 no-emoji, +1 unsupported block icon) |
+| `npm run build` | ok (JS 1.40 MB / 416 KB gzip, WASM 2.09 MB / 664 KB gzip) |
+| `npx playwright test` | **2 passed** (no selector used emoji text; none changed) |
+
+Icon per toolbar button: 新增 file-plus · 開啟 folder-open · 儲存 save · 範例 book-open ·
+復原 undo-2 · 重做 redo-2 · 積木/文字/並排 blocks/code/columns-2 · 匯出 .ev3 package ·
+編譯 .rbf binary · 存到 SD 卡 card-sim (Lucide has no SD-card icon; card-sim has the same
+cut-corner card shape) · 連線主機 plug (connected: plug-zap, green) · 下載並執行 download ·
+模擬 play · 停止 square · 設定 settings. Elsewhere: dialog close x; brick dialog usb / wifi /
+bluetooth (serial), search (scan), circle-check (connected), square (stop program),
+triangle-alert / octagon-x (warnings / errors); problems panel circle-check (no problems),
+octagon-x / triangle-alert (severity), chevron-down/up (toggle); simulator status play / pause /
+square / circle-check / triangle-alert, stop square; brick pad chevron-up/left/right/down;
+motor "turned by hand" hand; example cards hand (hello), cog (motor_touch), gamepad-2 (dino –
+Lucide has no dinosaur), fish (fishing).
+
+Checked by screenshot of the production build in headless chromium (toolbar, examples dialog,
+running simulator). **Please check by hand**: icon look and alignment in the desktop app
+(macOS WebKit, Windows WebView2) and at narrow window widths.
+
 ## Stage B – measured at the final Stage B commit
 | check | result |
 |---|---|
@@ -17,19 +70,19 @@ details follow further below.
 ### Performance (headless chromium 159, production build via `vite preview`, MacBook shared with other work, load average ≈ 11)
 | target | measured | |
 |---|---|---|
-| app start < 2 s | **252–254 ms** warm, 573 ms first (cold) load – navigation start → first program shown | ✅ (browser; the desktop app was not started) |
-| open fishing.ev3s < 300 ms | **228–280 ms** (parse + check + 405 blocks created and rendered) | ✅ (close to the limit) |
-| block ⇄ text switch < 100 ms | blocks → text **0.1 ms**; text → blocks unchanged **0.1 ms**; text → blocks after an edit **7–12 ms** (incremental update; a full rebuild of fishing takes 58–67 ms) | ✅ |
-| compile < 50 ms | fishing **0.3–3.8 ms** (WASM call) | ✅ |
-| simulator real time, LCD 10 fps | over 5 s of the fishing game: virtual/wall **1.00**, LCD pushes **9.5–10.5 /s**, 0 clamped frames | ✅ |
-| UI 60 fps | **not measurable headless here**: chromium delivers only 8–18 animation frames/s even on a blank page on this machine. Main-thread work while the game runs: **3.0 ms per frame** (script 0.8 ms, VM step 0.2 ms; 6.5 % busy) – a 60 fps frame has 16.7 ms. | ⚠️ check by hand |
+| app start < 2 s | **252–254 ms** warm, 573 ms first (cold) load – navigation start → first program shown | met (browser; the desktop app was not started) |
+| open fishing.ev3s < 300 ms | **228–280 ms** (parse + check + 405 blocks created and rendered) | met (close to the limit) |
+| block ⇄ text switch < 100 ms | blocks → text **0.1 ms**; text → blocks unchanged **0.1 ms**; text → blocks after an edit **7–12 ms** (incremental update; a full rebuild of fishing takes 58–67 ms) | met |
+| compile < 50 ms | fishing **0.3–3.8 ms** (WASM call) | met |
+| simulator real time, LCD 10 fps | over 5 s of the fishing game: virtual/wall **1.00**, LCD pushes **9.5–10.5 /s**, 0 clamped frames | met |
+| UI 60 fps | **not measurable headless here**: chromium delivers only 8–18 animation frames/s even on a blank page on this machine. Main-thread work while the game runs: **3.0 ms per frame** (script 0.8 ms, VM step 0.2 ms; 6.5 % busy) – a 60 fps frame has 16.7 ms. | not verified, check by hand |
 
 ### What works (browser build and desktop build share the same frontend + WASM core)
 - **Layout**: toolbar; left Blockly toolbox (動作 感測 控制 運算 變數 螢幕 聲音 我的積木); centre Blocks | Text | Split; problems list; right simulator (original EV3-like brick drawing, LCD with crisp integer scaling, 6 buttons, status light) and port panel.
 - **Blocks** (Blockly 13, zelos renderer, own theme): 72 block types covering every IR construct, sentences in zh-Hant/English ("大型 馬達 B 以 50 % 功率轉 1 圈 然後 煞車"), port/unit drop-downs, inline number fields, hover help, red badge + red outline on blocks with errors, Variables flyout (create number/text/true-false/list variables via an in-app dialog; get/set/change/list blocks), My Blocks flyout (define block + call blocks with parameters), renaming a variable or a block updates its uses, toolbox ports follow the port panel.
 - **Text**: CodeMirror 6 with highlighting, indentation, autocomplete of the API (zh-Hant/English descriptions) plus the program's variables and blocks, errors/warnings underlined with messages.
 - **Sync + undo**: the text is the source of truth; block edits → canonical text immediately; text edits → blocks when shown (incremental). One undo/redo history for both (toolbar, Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, Ctrl+Y, Blockly context menu).
-- **Toolbar**: 新增 / 開啟 (.ev3s + sidecar, .ev3 import) / 儲存 (canonical text + `.ev3s.layout.json`; browser: File System Access API or download, layout in localStorage) / 範例 / 匯出 .ev3 / 編譯 .rbf / 存到 SD 卡 (browser: folder picker where supported, else download) / 連線主機 + 下載並執行 (desktop; the browser shows "需要桌面版") / ▶ 模擬 / ■ 停止 / settings. Shortcuts: Ctrl/⌘+O, S, Shift+S, E, B, N (Ctrl+Alt+N in browsers), F5, Shift+F5, F6.
+- **Toolbar**: 新增 / 開啟 (.ev3s + sidecar, .ev3 import) / 儲存 (canonical text + `.ev3s.layout.json`; browser: File System Access API or download, layout in localStorage) / 範例 / 匯出 .ev3 / 編譯 .rbf / 存到 SD 卡 (browser: folder picker where supported, else download) / 連線主機 + 下載並執行 (desktop; the browser shows "需要桌面版") / 模擬 / 停止 / settings. Shortcuts: Ctrl/⌘+O, S, Shift+S, E, B, N (Ctrl+Alt+N in browsers), F5, Shift+F5, F6.
 - **Simulator**: the compiled `.rbf` runs in ev3-vm (WASM, UI thread, requestAnimationFrame, advance clamped to 100 ms per frame, paused in hidden tabs); LCD redrawn only on a VM push; tones via WebAudio; brick buttons by pointer and keyboard; port panel: motor dials (drag = turn the shaft by hand; show position and the program's power), touch press-and-hold + latch, colour picker + reflected/ambient sliders, ultrasonic/IR sliders, gyro dial. Mouse and touch (pointer events).
 - **Fonts**: original pixel fonts drawn for EV3 Studio in all four cell sizes (normal 8×9 hand drawn, bold 8×8 derived + hand-fixed, large 16×16 by Scale2x of the normal design, tiny 5×7); Settings → 主機字型 loads the user's real brick font BMPs (matched by file name).
 - **Ports**: opening a file without a sidecar infers the devices from the program (`infer_ports`: fishing → B, C large motors, touch 1 and 2; fixed in this stage – the WASM package had been built from the stub).
@@ -37,7 +90,7 @@ details follow further below.
 - **Desktop (Tauri)**: native open/save dialogs, sidecar next to the file, SD-card folder (ev3-link rules), font files, brick scan/connect/disconnect/status/download-and-run/stop over USB HID, WiFi (UDP discovery 3015 + TCP 5555), Bluetooth serial; errors shown as friendly zh-Hant texts; `EV3_STUDIO_MOCK_BRICK=1` adds a simulated brick to the scan.
 
 ### Playwright (`app/e2e/smoke.spec.ts`)
-1. Open example fishing with one click → 405 blocks → text view → type a line → back to blocks: the block workspace converts back to exactly the canonical edited text → undo restores the example → split view → compile .rbf (download `fishing.rbf`) → ▶ simulate 2 s → LCD not blank (755 dark pixels on the title) → CENTER → **drag motor B dial 180° → P1's hook line grows from 0 to 59 px** → stop.
+1. Open example fishing with one click → 405 blocks → text view → type a line → back to blocks: the block workspace converts back to exactly the canonical edited text → undo restores the example → split view → compile .rbf (download `fishing.rbf`) → simulate 2 s → LCD not blank (755 dark pixels on the title) → CENTER → **drag motor B dial 180° → P1's hook line grows from 0 to 59 px** → stop.
 2. New program → drag "等待 1 秒" from the Control flyout under 當程式開始 → text `wait 1` → create number variable `score` with the flyout button and dialog → undo/redo → text view → English (toolbox and blocks relabelled, program unchanged) → 連線主機 shows "needs the desktop app" → save (download = canonical text) → export .ev3 → open that .ev3 again (import) → same program.
 
 ### How Hermes runs it

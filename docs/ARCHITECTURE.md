@@ -189,4 +189,12 @@ unconnected sensor ports read NaN (a touch test `NaN > 0.5` is false).
   `window.__ev3blocks` (block editor).
 * Blockly's media (sprites/sounds) is copied from `node_modules` to `public/blockly-media` by
   `npm run media` (part of `dev:web` / `build`); nothing is loaded from the network at runtime.
+* **Icons**: Lucide via `@lucide/svelte` (ISC), imported one component per icon
+  (`@lucide/svelte/icons/<name>`, tree-shaken), `currentColor`, 16 px in the toolbar and 14 px
+  inline, `aria-hidden="true"` next to a visible text label or an `aria-label`/tooltip. UI strings
+  (i18n tables, Rust message tables) are plain text without emoji or symbol glyphs; enforced by
+  `app/tests/no-emoji.test.ts` and the Rust tests `messages_are_plain_text_without_emoji` (ev3-ir)
+  and `catalog_strings_have_no_emoji` (ev3-blocks). The one icon inside Blockly (warning sign
+  on unsupported EV3-G blocks) is a `FieldImage` built from Lucide's path data
+  (`lib/blockly/register.ts`).
 * Interfaces between the parts: `docs/STAGE_B_CONTRACTS.md`.

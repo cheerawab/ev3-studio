@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as Blockly from 'blockly/core';
 import { core } from '../src/lib/core';
 import { loadCore, example } from './setup-core';
-import { registerCatalog, setDefinitions, withPermissiveChecks } from '../src/lib/blockly/register';
+import { registerCatalog, setDefinitions, withPermissiveChecks, WARNING_ICON_URI } from '../src/lib/blockly/register';
 import { localizedDefinitions, type Catalog } from '../src/lib/blockly/catalog';
 import { Patcher } from '../src/lib/blockly/patch';
 import type { BlocksDoc } from '../src/lib/types';
@@ -91,5 +91,23 @@ describe('incremental block update', () => {
     patchAndCheck('', example('motor_touch'));
     patchAndCheck(example('motor_touch'), 'thread:\n    wait 1\n' + example('motor_touch'));
     patchAndCheck('thread:\n    wait 1\nthread:\n    wait 2\n', 'thread:\n    wait 2\n');
+  });
+});
+
+describe('unsupported EV3-G block', () => {
+  it('shows the Lucide warning icon in front of a plain-text label', () => {
+    const ws = new Blockly.Workspace();
+    try {
+      const b = ws.newBlock('ev3_unsupported');
+      const fields = b.inputList[0].fieldRow;
+      expect(fields[0]).toBeInstanceOf(Blockly.FieldImage);
+      expect(fields[0].getValue()).toBe(WARNING_ICON_URI);
+      const label = fields.slice(1).map((f) => f.getText()).join(' ');
+      expect(label).toContain('EV3-G block (cannot run)');
+      // the icon is an image field; nothing of it is serialized
+      expect(JSON.stringify(Blockly.serialization.blocks.save(b))).not.toContain('svg');
+    } finally {
+      ws.dispose();
+    }
   });
 });

@@ -5,6 +5,7 @@
   import { sim } from '../../lib/sim/controller.svelte';
   import { MOTOR_PORTS } from '../../lib/types';
   import MotorDial from '../MotorDial.svelte';
+  import Hand from '@lucide/svelte/icons/hand';
 
   interface Props {
     /** 0..3 = A..D */
@@ -35,7 +36,7 @@
     <div class="pow" class:on={pw !== 0} class:neg={pw < 0} title={tr('sim.motor.help', { port })}>
       {tr('sim.motor.power')} {pw}%
     </div>
-    {#if m.held}<div class="hand">✋ {tr('sim.motor.hand')}</div>{/if}
+    {#if m.held}<div class="hand"><Hand size={14} aria-hidden="true" />{tr('sim.motor.hand')}</div>{/if}
   </div>
 </div>
 
@@ -70,6 +71,9 @@
     color: #e8590c;
   }
   .hand {
+    display: flex;
+    align-items: center;
+    gap: 3px;
     font-size: 11px;
     color: #a86a00;
     white-space: nowrap;

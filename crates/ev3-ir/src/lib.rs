@@ -114,4 +114,35 @@ mod tests {
             assert!(!zh.is_empty() && !en.is_empty(), "{k}");
         }
     }
+
+    #[test]
+    fn messages_are_plain_text_without_emoji() {
+        for (k, zh, en) in i18n::MESSAGES {
+            for s in [zh, en] {
+                assert_eq!(i18n::find_emoji(s), None, "{k}: {s}");
+            }
+        }
+    }
+
+    #[test]
+    fn find_emoji_detects_symbols_but_not_text() {
+        // play, stop, undo, gear + VS16, package, thumbs up, right arrow, down arrow, check, T-rex
+        for s in [
+            "\u{25B6} 模擬",
+            "\u{25A0}",
+            "\u{21B6}",
+            "\u{2699}\u{FE0F}",
+            "\u{1F4E6}",
+            "沒有問題 \u{1F44D}",
+            "a \u{2192} b",
+            "\u{2B07}",
+            "\u{2713}",
+            "\u{1F996}",
+        ] {
+            assert!(i18n::find_emoji(s).is_some(), "{s}");
+        }
+        for s in ["馬達 B 以 50 % 功率轉 1 圈", "8×9 · 1°", "「模擬」（停止）…", "a - b", "Ctrl+Z"] {
+            assert_eq!(i18n::find_emoji(s), None, "{s}");
+        }
+    }
 }
