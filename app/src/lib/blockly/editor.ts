@@ -86,7 +86,7 @@ export class BlocksEditor {
       // pinch: true = two-finger pinch on a touch screen (pointer events).
       zoom: { controls: true, wheel: false, startScale: 0.72, maxScale: BLOCKS_MAX_SCALE, minScale: BLOCKS_MIN_SCALE, scaleSpeed: 1.15, pinch: true },
       move: { scrollbars: true, drag: true, wheel: true },
-      plugins: { connectionChecker: 'ev3_checker' },
+      plugins: { connectionChecker: 'ev3_checker', flyoutsVerticalToolbox: 'ev3_flyout' },
     });
     this.workspace.MAX_UNDO = 0;
     this.workspace.registerToolboxCategoryCallback('EV3_VARIABLES', () => this.variablesFlyout() as unknown as Blockly.utils.toolbox.FlyoutDefinition);

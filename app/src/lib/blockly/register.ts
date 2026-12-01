@@ -191,6 +191,16 @@ function registerUndo(): void {
 let done = false;
 let theme: Blockly.Theme | null = null;
 
+/** Scale of the blocks in the toolbox flyout: fixed, so zooming the workspace does not zoom the palette. */
+export const FLYOUT_SCALE = 0.72;
+
+/** Vertical toolbox flyout whose blocks keep their size when the workspace is zoomed. */
+class Ev3Flyout extends Blockly.VerticalFlyout {
+  override getFlyoutScale(): number {
+    return FLYOUT_SCALE;
+  }
+}
+
 /** Registers fields, mutators, checker, shortcuts and every block type of the catalog (once). */
 export function registerCatalog(c: Catalog): Blockly.Theme {
   if (!done) {
@@ -199,6 +209,7 @@ export function registerCatalog(c: Catalog): Blockly.Theme {
     Blockly.Extensions.registerMutator('ev3_call_mutator', callMutator);
     Blockly.Extensions.registerMutator('ev3_unsupported_mutator', unsupportedMutator, unsupportedInit);
     Blockly.registry.register(Blockly.registry.Type.CONNECTION_CHECKER, 'ev3_checker', Ev3ConnectionChecker, true);
+    Blockly.registry.register(Blockly.registry.Type.FLYOUTS_VERTICAL_TOOLBOX, 'ev3_flyout', Ev3Flyout, true);
     registerUndo();
   }
   for (const d of c.blocks) {
