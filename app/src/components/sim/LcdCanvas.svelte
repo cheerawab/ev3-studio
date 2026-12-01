@@ -29,6 +29,10 @@
     if (!c) return;
     const ctx = c.getContext('2d');
     if (!ctx) return;
+    // set the size here too: the template may update width/height after this effect ran, which
+    // clears the canvas and left a blank (transparent) LCD until the next VM push
+    if (c.width !== LCD_W * k) c.width = LCD_W * k;
+    if (c.height !== LCD_H * k) c.height = LCD_H * k;
     if (!img || img.width !== LCD_W * k || img.height !== LCD_H * k) img = ctx.createImageData(LCD_W * k, LCD_H * k);
     lcdToRgba(sim.lcd, k, img.data);
     ctx.putImageData(img, 0, 0);
@@ -61,6 +65,7 @@
   .glass {
     position: relative;
     flex: none;
+    background: rgb(180, 192, 171); /* LCD_BG, also shown before the first draw */
   }
   canvas {
     display: block;
