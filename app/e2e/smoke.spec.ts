@@ -90,6 +90,7 @@ test('fishing: blocks <-> text, compile, simulate, motor dial moves the hook', a
   perf.startMs = await page.evaluate(() => (window as unknown as W).__ev3perf.startMs);
 
   // open the example with one click (after opening the gallery)
+  // NOTE: the Examples gallery was removed from the app; this step needs a new way to load fishing.ev3s.
   await page.getByTestId('tb-examples').click();
   await page.getByTestId('example-fishing').click();
   await expect(page.locator('[data-testid="blocks-pane"] .blocklyBlockCanvas .blocklyDraggable').first()).toBeVisible();

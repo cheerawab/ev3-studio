@@ -10,7 +10,6 @@
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import Save from '@lucide/svelte/icons/save';
-  import BookOpen from '@lucide/svelte/icons/book-open';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Blocks from '@lucide/svelte/icons/blocks';
@@ -46,7 +45,6 @@
     <button onclick={act.newProgram} title={tr('tb.new_tip')} data-testid="tb-new"><FilePlus size={S} aria-hidden="true" />{tr('tb.new')}</button>
     <button onclick={act.openFile} title={tr('tb.open_tip')} data-testid="tb-open"><FolderOpen size={S} aria-hidden="true" />{tr('tb.open')}</button>
     <button onclick={() => act.save(false)} title={tr('tb.save_tip')} data-testid="tb-save"><Save size={S} aria-hidden="true" />{tr('tb.save')}</button>
-    <button onclick={() => (act.ui.examplesOpen = true)} title={tr('tb.examples_tip')} data-testid="tb-examples"><BookOpen size={S} aria-hidden="true" />{tr('tb.examples')}</button>
   </div>
 
   <div class="group">

@@ -14,7 +14,6 @@
   1. 直接編譯成 `.rbf`，用 USB / WiFi / 藍牙下載到主機執行（桌面版），或存到 SD 卡資料夾；
   2. 匯出 `.ev3` 專案，可以用 EV3 Lab (EV3-G 1.4.5) 開啟。
 - **錯誤看得懂**：錯誤訊息是中文，積木上會出現紅色標記，文字裡會畫紅色底線。
-- **範例**：哈囉 EV3、觸碰開馬達、小恐龍跳仙人掌、釣魚對決，一鍵打開。
 
 ![積木與文字並排（截圖待補）](docs/screenshots/split.png)
 ![模擬器與連接埠面板（截圖待補）](docs/screenshots/simulator.png)
@@ -84,7 +83,6 @@ EV3 Lab (EV3-G). Written in Rust; desktop app (Windows / macOS) and a browser ve
 - **Two ways onto the brick**: compile to `.rbf` and download via USB / WiFi / Bluetooth (desktop
   app) or save into an SD-card folder; or export a `.ev3` project that EV3 Lab (EV3-G 1.4.5) opens.
 - **Readable errors** in Traditional Chinese or English, red badges on blocks, underlines in text.
-- **Examples**: Hello EV3, touch drives a motor, dino jump, fish duel – one click each.
 
 ## Running
 Browser build (needs Node.js 20+, Rust with the `wasm32-unknown-unknown` target and `wasm-pack`):

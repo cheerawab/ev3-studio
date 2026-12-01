@@ -8,12 +8,10 @@ import {
   loadProgram, setMode, undo, redo, canonicalSource, analyzeNow, showDiagnostics, perf, onLangChanged,
 } from './doc.svelte';
 import type { Lang, Layout, Ports, Sidecar } from './types';
-import { EXAMPLES } from './examples';
 import { askConfirm } from './dialog';
 import { normalizeFontSize } from './editor/view';
 
 export const ui = $state({
-  examplesOpen: false,
   settingsOpen: false,
   brickOpen: false,
   diagnosticsOpen: true,
@@ -68,15 +66,6 @@ export async function newProgram(): Promise<void> {
   sim.stop();
   loadProgram('', { fileName: t('file.untitled') + '.ev3s', ports: { motors: ['none', 'none', 'none', 'none'], sensors: ['none', 'none', 'none', 'none'] } });
   toast(t('msg.new_program'));
-}
-
-export async function openExample(id: string): Promise<void> {
-  const ex = EXAMPLES.find((e) => e.id === id);
-  if (!ex || !(await confirmDiscard())) return;
-  sim.stop();
-  const ms = loadProgram(ex.source, { fileName: `${ex.id}.ev3s` });
-  ui.examplesOpen = false;
-  toast(t('msg.opened', { name: `${ex.id}.ev3s`, ms: ms.toFixed(0) }), 'ok');
 }
 
 export async function openFile(): Promise<void> {

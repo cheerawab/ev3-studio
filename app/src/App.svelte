@@ -5,7 +5,6 @@
   import TextEditor from './components/TextEditor.svelte';
   import Diagnostics from './components/Diagnostics.svelte';
   import StatusBar from './components/StatusBar.svelte';
-  import Examples from './components/Examples.svelte';
   import Settings from './components/Settings.svelte';
   import Simulator from './components/Simulator.svelte';
   import PortPanel from './components/PortPanel.svelte';
@@ -138,7 +137,6 @@
   <StatusBar />
 </div>
 
-{#if ui.examplesOpen}<Examples />{/if}
 {#if ui.settingsOpen}<Settings />{/if}
 {#if app.desktop}<BrickDialog open={ui.brickOpen} onClose={() => (ui.brickOpen = false)} />{/if}
 {#if ui.toast}
