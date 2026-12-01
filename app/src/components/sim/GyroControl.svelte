@@ -67,7 +67,7 @@
     padding: 1px 8px;
     border-radius: 6px;
     border: 1px solid var(--border, #d9dee8);
-    background: #fff;
+    background: var(--panel);
     cursor: pointer;
   }
 </style>

@@ -1,19 +1,94 @@
 :root {
+  color-scheme: light;
   --bg: #f4f6fa;
   --panel: #ffffff;
+  --panel-2: #f6f8fb;
+  --hover: #fff3d6;
   --border: #d9dee8;
   --text: #1f2933;
+  --text-2: #3e4c59;
   --muted: #637083;
   --accent: #ff9f1a;
   --accent-2: #2f6fde;
   --error: #e5383b;
   --warning: #e8a317;
   --ok: #2b9348;
+  --ok-bg: #e3f5e8;
+  --info-bg: #e8eefb;
+  --err-bg: #fde8e8;
+  --err-text: #9b1c1f;
+  --warn-bg: #fff4dc;
+  --warn-text: #a86a00;
+  --toolbar-bg: #2f3a4a;
+  --toolbar-btn: #435066;
+  --toolbar-btn-hover: #56647d;
+  --status-bg: #e9edf3;
+  --grid: #dde3ec;
+  --cm-bg: #ffffff;
+  --cm-gutter-bg: #f6f8fb;
+  --cm-gutter-border: #e3e8ef;
+  --cm-gutter-text: #9aa5b1;
+  --cm-active-line: #fff8e6;
+  --cm-active-gutter: #ffefc7;
+  --cm-keyword: #b8008f;
+  --cm-atom: #c45500;
+  --cm-number: #0b6bcb;
+  --cm-string: #2b8a3e;
+  --cm-comment: #7b8794;
+  --cm-class: #c2410c;
+  --cm-function: #6d28d9;
+  --cm-property: #0f766e;
+  --cm-operator: #475569;
+  --cm-selection: #d7e4fb;
   --radius: 8px;
   font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+}
+/* dark theme (Settings -> 外觀; "system" follows the OS) */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #15191f;
+  --panel: #1d232b;
+  --panel-2: #242b35;
+  --hover: #3a3222;
+  --border: #343d4a;
+  --text: #e4e9f0;
+  --text-2: #c3ccd7;
+  --muted: #8d99a8;
+  --accent: #ffad33;
+  --accent-2: #5b92f0;
+  --error: #ff5c5f;
+  --warning: #f0b43c;
+  --ok: #3fbf68;
+  --ok-bg: #173323;
+  --info-bg: #1a2a45;
+  --err-bg: #3d1d20;
+  --err-text: #ff9a9c;
+  --warn-bg: #3a2e14;
+  --warn-text: #f0b43c;
+  --toolbar-bg: #11151b;
+  --toolbar-btn: #263040;
+  --toolbar-btn-hover: #334055;
+  --status-bg: #11151b;
+  --grid: #2a323d;
+  --cm-bg: #1a1f26;
+  --cm-gutter-bg: #1d232b;
+  --cm-gutter-border: #2c343f;
+  --cm-gutter-text: #6b7787;
+  --cm-active-line: #232a33;
+  --cm-active-gutter: #2b3440;
+  --cm-keyword: #f07ad0;
+  --cm-atom: #ffa657;
+  --cm-number: #6cb6ff;
+  --cm-string: #7ee2a0;
+  --cm-comment: #7d8a99;
+  --cm-class: #ff9b5e;
+  --cm-function: #c4a5ff;
+  --cm-property: #5fd4c4;
+  --cm-operator: #a8b3c2;
+  --cm-selection: #2f4a75;
 }
 * { box-sizing: border-box; }
 html, body, #app { margin: 0; height: 100%; overflow: hidden; }
@@ -23,12 +98,12 @@ button { font: inherit; }
 
 /* in-page dialogs (lib/dialog.ts) */
 .ev3-dialog-overlay { position: fixed; inset: 0; background: rgba(20, 28, 40, 0.45); display: grid; place-items: center; z-index: 300; }
-.ev3-dialog { background: #fff; border-radius: 12px; padding: 18px 20px 14px; width: min(420px, 92vw); box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+.ev3-dialog { background: var(--panel); color: var(--text); border-radius: 12px; padding: 18px 20px 14px; width: min(420px, 92vw); box-shadow: 0 12px 40px rgba(0,0,0,.25); }
 .ev3-dialog p { margin: 0 0 12px; font-size: 15px; line-height: 1.5; }
-.ev3-dialog input { width: 100%; font-size: 16px; padding: 8px 10px; border: 2px solid var(--border); border-radius: 8px; }
+.ev3-dialog input { background: var(--panel-2); color: var(--text); width: 100%; font-size: 16px; padding: 8px 10px; border: 2px solid var(--border); border-radius: 8px; }
 .ev3-dialog input:focus { outline: none; border-color: var(--accent); }
 .ev3-dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-.ev3-dialog-buttons button { border: 1px solid var(--border); background: #f3f5f9; border-radius: 8px; padding: 7px 16px; cursor: pointer; font-size: 14px; }
+.ev3-dialog-buttons button { border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 8px; padding: 7px 16px; cursor: pointer; font-size: 14px; }
 .ev3-dialog-buttons button.primary { background: var(--accent); border-color: var(--accent); font-weight: 700; }
 
 /* Blockly: red error badges (BlocksEditor.setDiagnostics) */
@@ -36,3 +111,6 @@ button { font: inherit; }
 .blocklyWarningIcon .blocklyIconSymbol { fill: #fff !important; }
 .ev3-error > .blocklyPath { stroke: #e5383b !important; stroke-width: 3px !important; }
 .blocklyToolboxCategoryLabel, .blocklyTreeLabel { font-size: 13px; }
+.blocklyGridPattern line { stroke: var(--grid); }
+:root[data-theme='dark'] .blocklyToolboxCategory.blocklyToolboxSelected .blocklyToolboxCategoryLabel { color: #fff; }
+:root[data-theme='dark'] .blocklyZoom > image, :root[data-theme='dark'] .blocklyTrash > image { filter: invert(0.85); }

@@ -274,12 +274,31 @@ export function saveSettings(): void {
         lcdScale: app.settings.lcdScale,
         sound: app.settings.sound,
         editorFontSize: app.settings.editorFontSize,
+        theme: app.settings.theme,
         fonts: app.settings.fontBmps.map((f) => (f ? b64(f) : null)),
       }),
     );
   } catch {
     /* ignore */
   }
+}
+
+const darkQuery = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+darkQuery?.addEventListener?.('change', () => applyTheme());
+
+/** Applies app.settings.theme to <html data-theme> and app.dark (system = follow the OS). */
+export function applyTheme(): void {
+  const t = app.settings.theme;
+  const dark = t === 'dark' || (t === 'system' && !!darkQuery?.matches);
+  app.dark = dark;
+  if (typeof document !== 'undefined') document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+}
+
+/** Settings dialog: change the colour theme. */
+export function changeTheme(t: import('./state.svelte').ThemeSetting): void {
+  app.settings.theme = t;
+  applyTheme();
+  saveSettings();
 }
 
 export function loadSettings(): void {
@@ -293,6 +312,7 @@ export function loadSettings(): void {
     }
     if (typeof s.lcdScale === 'number') app.settings.lcdScale = s.lcdScale;
     if (typeof s.sound === 'boolean') app.settings.sound = s.sound;
+    if (s.theme === 'system' || s.theme === 'light' || s.theme === 'dark') app.settings.theme = s.theme;
     if (typeof s.editorFontSize === 'number') app.settings.editorFontSize = normalizeFontSize(s.editorFontSize);
     if (Array.isArray(s.fonts)) app.settings.fontBmps = s.fonts.map((f: string | null) => (f ? unb64(f) : null));
   } catch {

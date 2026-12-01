@@ -89,6 +89,7 @@
 
   onMount(() => {
     act.loadSettings();
+    act.applyTheme();
     textEd?.setFontSize(app.settings.editorFontSize);
     setLang(app.lang);
     app.desktop = isDesktop;

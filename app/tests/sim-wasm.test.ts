@@ -12,7 +12,7 @@ beforeAll(loadCore);
 
 function harness() {
   const ports: Ports = { motors: ['none', 'large', 'large', 'none'], sensors: ['touch', 'touch', 'none', 'none'] };
-  const settings: Settings = { fontBmps: [null, null, null, null], lcdScale: 0, sound: false, editorFontSize: 15 };
+  const settings: Settings = { fontBmps: [null, null, null, null], lcdScale: 0, sound: false, editorFontSize: 15, theme: 'system' };
   let pending: ((t: number) => void) | null = null;
   let wall = 0;
   const c = new SimController({

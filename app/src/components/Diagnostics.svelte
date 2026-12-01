@@ -42,8 +42,8 @@
 </section>
 
 <style>
-  .diag { border-top: 1px solid var(--border); background: #fff; font-size: 13px; max-height: 30%; display: flex; flex-direction: column; }
-  .head { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border: 0; background: #f6f8fb; cursor: pointer; text-align: left; }
+  .diag { border-top: 1px solid var(--border); background: var(--panel); font-size: 13px; max-height: 30%; display: flex; flex-direction: column; }
+  .head { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border: 0; background: var(--panel-2); color: var(--text); cursor: pointer; text-align: left; }
   .title { font-weight: 700; }
   .badge { border-radius: 10px; padding: 1px 8px; font-size: 12px; color: #fff; }
   .badge.err { background: var(--error); }
@@ -55,7 +55,7 @@
   .spacer { flex: 1; }
   ul { list-style: none; margin: 0; padding: 0; overflow: auto; }
   .item { display: flex; gap: 8px; width: 100%; border: 0; background: none; padding: 4px 10px; text-align: left; cursor: pointer; font-size: 13px; }
-  .item:hover { background: #fff3d6; }
+  .item:hover { background: var(--hover); }
   .loc { color: var(--muted); white-space: nowrap; min-width: 4.5em; }
   .msg { flex: 1; }
 </style>

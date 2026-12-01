@@ -12,6 +12,11 @@
     onRedo,
   }: { onReady: (ed: BlocksEditor) => void; onChange: (doc: BlocksDoc) => void; onUndo: () => void; onRedo: () => void } = $props();
   let host: HTMLDivElement;
+  let editor: BlocksEditor | null = $state(null);
+  $effect(() => {
+    const dark = app.dark;
+    editor?.setDark(dark);
+  });
 
   onMount(() => {
     const ed = new BlocksEditor(host, {
@@ -23,6 +28,7 @@
       onRedo: () => onRedo(),
     });
     onReady(ed);
+    editor = ed;
     // debugging / Playwright hook (like window.__ev3sim)
     (window as unknown as Record<string, unknown>).__ev3blocks = ed;
     const ro = new ResizeObserver(() => ed.resize());

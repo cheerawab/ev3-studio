@@ -12,7 +12,11 @@ export interface Settings {
   sound: boolean;
   /** Font size of the text editor in px (changed by pinch / Ctrl(Cmd)+wheel over the text). */
   editorFontSize: number;
+  /** App colour theme: follow the OS, or always light / dark. */
+  theme: ThemeSetting;
 }
+
+export type ThemeSetting = 'system' | 'light' | 'dark';
 
 export const app = $state({
   lang: 'zh-Hant' as Lang,
@@ -30,7 +34,9 @@ export const app = $state({
   ports: defaultPorts() as Ports,
   /** Block stack positions (sidecar). */
   layout: { stacks: {} } as Layout,
-  settings: { fontBmps: [null, null, null, null], lcdScale: 0, sound: true, editorFontSize: 15 } as Settings,
+  settings: { fontBmps: [null, null, null, null], lcdScale: 0, sound: true, editorFontSize: 15, theme: 'system' } as Settings,
+  /** Resolved theme (system setting applied). */
+  dark: false,
   /** Status bar text. */
   status: '',
   /** True when running inside Tauri (desktop). */

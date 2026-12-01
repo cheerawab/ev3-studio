@@ -8,7 +8,7 @@ import type { BlocksDoc, Diag, Lang, Ports } from '../types';
 import { t } from '../i18n';
 import { askText } from '../dialog';
 import { localizedDefinitions, toolboxJson, parseParams, validName, type Catalog, type Json, type ToolboxBlock } from './catalog';
-import { registerCatalog, setDefinitions, setUndoTarget, withPermissiveChecks, shadowFor, type CallParam } from './register';
+import { registerCatalog, blocksTheme, setDefinitions, setUndoTarget, withPermissiveChecks, shadowFor, type CallParam } from './register';
 import { declaredVariables, DECL_KINDS, type VarKind } from './fields';
 import { Patcher } from './patch';
 import { bindPinchZoom, zoomStep } from '../zoom';
@@ -69,7 +69,8 @@ export class BlocksEditor {
     this.ports = opts.ports;
     Blockly.setLocale(LOCALES[this.lang]);
     setDefinitions(localizedDefinitions(this.catalog, this.lang));
-    const theme = registerCatalog(this.catalog);
+    registerCatalog(this.catalog);
+    const theme = blocksTheme(document.documentElement.dataset.theme === 'dark');
     Blockly.dialog.setPrompt((msg, def, cb) => {
       void askText(msg, def).then(cb);
     });
@@ -102,6 +103,11 @@ export class BlocksEditor {
       // pinching over the toolbox or the flyout does nothing (the page does not zoom either)
       accept: (t) => !(t instanceof Element && t.closest('.blocklyToolbox, .blocklyFlyout')),
     });
+  }
+
+  /** Switches the block workspace between the light and the dark theme. */
+  setDark(dark: boolean): void {
+    this.workspace.setTheme(blocksTheme(dark));
   }
 
   // ---- contract ----------------------------------------------------------------------------------

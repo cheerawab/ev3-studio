@@ -18,7 +18,7 @@
 </footer>
 
 <style>
-  .status { display: flex; gap: 12px; align-items: center; padding: 3px 10px; font-size: 12px; background: #e9edf3; color: #3e4c59; border-top: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
+  .status { display: flex; gap: 12px; align-items: center; padding: 3px 10px; font-size: 12px; background: var(--status-bg); color: var(--text-2); border-top: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
   .file { font-weight: 600; }
   .muted { color: var(--muted); }
   .msg { flex: 1; overflow: hidden; text-overflow: ellipsis; }

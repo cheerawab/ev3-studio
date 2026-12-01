@@ -93,7 +93,7 @@
 
 <style>
   .toolbar {
-    display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #2f3a4a; color: #fff;
+    display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--toolbar-bg); color: #fff;
     flex-wrap: wrap; row-gap: 6px; user-select: none;
   }
   .brand { display: flex; align-items: center; gap: 6px; font-weight: 700; margin-right: 4px; }
@@ -102,14 +102,14 @@
   .spacer { flex: 1; }
   button {
     display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 6px; padding: 6px 8px;
-    background: #435066; color: #fff; cursor: pointer; font-size: 13px; white-space: nowrap;
+    background: var(--toolbar-btn); color: #fff; cursor: pointer; font-size: 13px; white-space: nowrap;
   }
-  button:hover:not(:disabled) { background: #56647d; }
+  button:hover:not(:disabled) { background: var(--toolbar-btn-hover); }
   button:disabled { opacity: 0.4; cursor: default; }
   button.dim { opacity: 0.6; }
   button :global(svg) { flex: none; }
   button :global(svg.connected) { color: #7ee2a0; }
-  .modes { display: flex; background: #435066; border-radius: 8px; padding: 2px; }
+  .modes { display: flex; background: var(--toolbar-btn); border-radius: 8px; padding: 2px; }
   .modes button { background: transparent; padding: 5px 12px; }
   .modes button.active { background: var(--accent); color: #1f2933; font-weight: 700; }
   .go { background: #2b9348; font-weight: 700; padding: 6px 14px; }

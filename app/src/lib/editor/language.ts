@@ -82,17 +82,17 @@ export const ev3sLanguage = StreamLanguage.define(parser);
 
 export const ev3sHighlight = syntaxHighlighting(
   HighlightStyle.define([
-    { tag: tags.keyword, color: '#b8008f', fontWeight: '600' },
-    { tag: tags.atom, color: '#c45500', fontWeight: '600' },
-    { tag: tags.number, color: '#0b6bcb' },
-    { tag: tags.string, color: '#2b8a3e' },
-    { tag: tags.comment, color: '#7b8794', fontStyle: 'italic' },
-    { tag: tags.className, color: '#c2410c', fontWeight: '600' },
-    { tag: tags.function(tags.variableName), color: '#6d28d9' },
-    { tag: tags.propertyName, color: '#0f766e' },
-    { tag: tags.labelName, color: '#c2410c', fontWeight: '700' },
-    { tag: tags.typeName, color: '#6d28d9' },
-    { tag: tags.operator, color: '#475569' },
+    { tag: tags.keyword, color: 'var(--cm-keyword)', fontWeight: '600' },
+    { tag: tags.atom, color: 'var(--cm-atom)', fontWeight: '600' },
+    { tag: tags.number, color: 'var(--cm-number)' },
+    { tag: tags.string, color: 'var(--cm-string)' },
+    { tag: tags.comment, color: 'var(--cm-comment)', fontStyle: 'italic' },
+    { tag: tags.className, color: 'var(--cm-class)', fontWeight: '600' },
+    { tag: tags.function(tags.variableName), color: 'var(--cm-function)' },
+    { tag: tags.propertyName, color: 'var(--cm-property)' },
+    { tag: tags.labelName, color: 'var(--cm-class)', fontWeight: '700' },
+    { tag: tags.typeName, color: 'var(--cm-function)' },
+    { tag: tags.operator, color: 'var(--cm-operator)' },
   ]),
 );
 

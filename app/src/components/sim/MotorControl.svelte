@@ -75,7 +75,7 @@
     align-items: center;
     gap: 3px;
     font-size: 11px;
-    color: #a86a00;
+    color: var(--warn-text);
     white-space: nowrap;
   }
 </style>

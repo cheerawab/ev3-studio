@@ -190,6 +190,7 @@ function registerUndo(): void {
 
 let done = false;
 let theme: Blockly.Theme | null = null;
+let darkTheme: Blockly.Theme | null = null;
 
 /** Scale of the blocks in the toolbox flyout: fixed, so zooming the workspace does not zoom the palette. */
 export const FLYOUT_SCALE = 0.72;
@@ -243,6 +244,28 @@ export function registerCatalog(c: Catalog): Blockly.Theme {
       fontStyle: { family: "system-ui, -apple-system, 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif", weight: '600', size: 12 },
       startHats: false,
     });
+    darkTheme = Blockly.Theme.defineTheme('ev3studio-dark', {
+      name: 'ev3studio-dark',
+      base: theme,
+      componentStyles: {
+        workspaceBackgroundColour: '#171c23',
+        toolboxBackgroundColour: '#1d232b',
+        toolboxForegroundColour: '#e4e9f0',
+        flyoutBackgroundColour: '#242b35',
+        flyoutForegroundColour: '#e4e9f0',
+        flyoutOpacity: 0.97,
+        scrollbarColour: '#4a5565',
+        scrollbarOpacity: 0.8,
+        insertionMarkerColour: '#ffffff',
+        insertionMarkerOpacity: 0.3,
+        cursorColour: '#ffad33',
+      },
+    });
   }
   return theme;
+}
+
+/** The block theme for the light or dark app theme (registerCatalog must have run). */
+export function blocksTheme(dark: boolean): Blockly.Theme {
+  return (dark ? darkTheme : theme) as Blockly.Theme;
 }

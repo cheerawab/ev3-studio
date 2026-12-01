@@ -2,7 +2,9 @@
   import X from '@lucide/svelte/icons/x';
   import { app } from '../lib/state.svelte';
   import { t, LANGS } from '../lib/i18n';
-  import { ui, changeLang, pickFonts, clearFonts, saveSettings } from '../lib/actions.svelte';
+  import { ui, changeLang, changeTheme, pickFonts, clearFonts, saveSettings } from '../lib/actions.svelte';
+  import type { ThemeSetting } from '../lib/state.svelte';
+  const THEMES: ThemeSetting[] = ['system', 'light', 'dark'];
   import { perf } from '../lib/doc.svelte';
   import { core } from '../lib/core';
   import type { Lang } from '../lib/types';
@@ -25,6 +27,15 @@
       <div class="row">
         {#each LANGS as l (l)}
           <label class="radio"><input type="radio" name="lang" checked={app.lang === l} onchange={() => changeLang(l)} /> {LANG_NAMES[l]}</label>
+        {/each}
+      </div>
+    </section>
+
+    <section>
+      <h3>{tr('set.theme')}</h3>
+      <div class="row">
+        {#each THEMES as th (th)}
+          <label class="radio"><input type="radio" name="theme" checked={app.settings.theme === th} onchange={() => changeTheme(th)} /> {tr(`set.theme_${th}`)}</label>
         {/each}
       </div>
     </section>
@@ -69,15 +80,15 @@
 
 <style>
   .overlay { position: fixed; inset: 0; background: rgba(20, 28, 40, 0.45); display: grid; place-items: center; z-index: 100; }
-  .dialog { background: #fff; border-radius: 12px; padding: 16px 20px 20px; width: min(560px, 94vw); max-height: 90vh; overflow: auto; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+  .dialog { background: var(--panel); color: var(--text); border-radius: 12px; padding: 16px 20px 20px; width: min(560px, 94vw); max-height: 90vh; overflow: auto; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
   header { display: flex; align-items: center; }
   h2 { margin: 0; font-size: 20px; flex: 1; }
   h3 { font-size: 14px; margin: 16px 0 6px; }
   .x { border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 4px; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .radio { display: inline-flex; gap: 5px; align-items: center; }
-  .help { font-size: 13px; color: #3e4c59; margin: 0 0 8px; line-height: 1.5; }
+  .help { font-size: 13px; color: var(--text-2); margin: 0 0 8px; line-height: 1.5; }
   .muted { color: var(--muted); font-size: 13px; }
   .mono { font-variant-numeric: tabular-nums; }
-  button, select { border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; background: #f6f8fb; cursor: pointer; }
+  button, select { border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; background: var(--panel-2); color: var(--text); cursor: pointer; }
 </style>

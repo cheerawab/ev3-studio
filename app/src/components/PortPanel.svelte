@@ -207,7 +207,7 @@
     padding: 2px 4px;
     border: 1px solid var(--border, #d9dee8);
     border-radius: 6px;
-    background: #fff;
+    background: var(--panel);
     color: var(--text, #1f2933);
   }
   .port-reset {
@@ -220,7 +220,7 @@
     padding: 0;
     border: 1px solid var(--border, #d9dee8);
     border-radius: 6px;
-    background: #fff;
+    background: var(--panel);
     color: var(--muted, #637083);
     cursor: pointer;
   }
@@ -230,6 +230,6 @@
   }
   .pending {
     font-size: 11px;
-    color: #a86a00;
+    color: var(--warn-text);
   }
 </style>

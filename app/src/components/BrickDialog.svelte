@@ -145,12 +145,12 @@
 
 <style>
   .overlay { position: fixed; inset: 0; background: rgba(20, 28, 40, 0.45); display: grid; place-items: center; z-index: 120; }
-  .dialog { background: #fff; border-radius: 12px; padding: 16px 20px 20px; width: min(560px, 94vw); max-height: 90vh; overflow: auto; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+  .dialog { background: var(--panel); color: var(--text); border-radius: 12px; padding: 16px 20px 20px; width: min(560px, 94vw); max-height: 90vh; overflow: auto; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
   header { display: flex; align-items: center; margin-bottom: 10px; }
   h2 { margin: 0; font-size: 20px; flex: 1; }
   .x { border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 4px; min-height: 0; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
-  button { border: 1px solid var(--border); border-radius: 8px; padding: 7px 14px; background: #f3f5f9; cursor: pointer; font-size: 14px; min-height: 36px;
+  button { border: 1px solid var(--border); border-radius: 8px; padding: 7px 14px; background: var(--panel-2); color: var(--text); cursor: pointer; font-size: 14px; min-height: 36px;
     display: inline-flex; align-items: center; gap: 6px; }
   button.primary { background: var(--accent); border-color: var(--accent); font-weight: 700; }
   button:disabled { opacity: 0.5; cursor: default; }
@@ -160,13 +160,13 @@
   .name { font-weight: 700; flex: 1; }
   .serial { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 13px; }
   .serial input { flex: 1; min-width: 160px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
-  .hints { font-size: 12.5px; color: #3e4c59; padding-left: 18px; line-height: 1.55; margin: 12px 0 0; }
+  .hints { font-size: 12.5px; color: var(--text-2); padding-left: 18px; line-height: 1.55; margin: 12px 0 0; }
   .muted { color: var(--muted); font-size: 13px; }
   .small { font-size: 12px; }
   .connected .big { font-size: 17px; font-weight: 700; margin: 6px 0; display: flex; align-items: center; gap: 6px; }
   .big :global(svg.ok) { color: var(--ok); flex: none; }
   .error { color: var(--error); font-size: 14px; }
-  .warn { color: #8a5a00; font-size: 13px; }
+  .warn { color: var(--warn-text); font-size: 13px; }
   .error, .warn { display: flex; align-items: flex-start; gap: 6px; }
   .error :global(svg), .warn :global(svg) { flex: none; margin-top: 2px; }
 </style>

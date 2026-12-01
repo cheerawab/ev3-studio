@@ -52,16 +52,16 @@
 
 <style>
   .overlay { position: fixed; inset: 0; background: rgba(20, 28, 40, 0.45); display: grid; place-items: center; z-index: 100; }
-  .dialog { background: #fff; border-radius: 12px; padding: 16px 20px 20px; width: min(760px, 94vw); box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+  .dialog { background: var(--panel); color: var(--text); border-radius: 12px; padding: 16px 20px 20px; width: min(760px, 94vw); box-shadow: 0 12px 40px rgba(0,0,0,.25); }
   header { display: flex; align-items: center; }
   h2 { margin: 0 0 12px; font-size: 20px; flex: 1; }
   .x { border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 4px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
   .card { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; text-align: left; padding: 14px; border-radius: 10px;
-    border: 2px solid var(--border); background: #fbfcfe; cursor: pointer; min-height: 170px; }
-  .card:hover { border-color: var(--accent); background: #fff8eb; }
+    border: 2px solid var(--border); background: var(--panel-2); cursor: pointer; min-height: 170px; }
+  .card:hover { border-color: var(--accent); background: var(--hover); }
   .icon { display: inline-flex; color: var(--accent-2, #2f6fde); }
   .title { font-weight: 700; font-size: 15px; }
-  .desc { font-size: 13px; color: #3e4c59; }
+  .desc { font-size: 13px; color: var(--text-2); }
   .needs { font-size: 12px; color: var(--muted); margin-top: auto; }
 </style>

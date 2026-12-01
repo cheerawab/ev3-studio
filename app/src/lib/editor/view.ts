@@ -70,13 +70,19 @@ export function toCmDiagnostics(text: string, diags: Diag[]): CmDiagnostic[] {
 
 const theme = EditorView.theme({
   // font size: inline style on the editor root (TextEditor.setFontSize)
-  '&': { height: '100%', backgroundColor: '#fff' },
+  '&': { height: '100%', backgroundColor: 'var(--cm-bg)', color: 'var(--text)' },
   '.cm-scroller': { fontFamily: "ui-monospace, 'SF Mono', Menlo, Consolas, 'Noto Sans Mono CJK TC', monospace", lineHeight: '1.55' },
-  '.cm-gutters': { backgroundColor: '#f6f8fb', borderRight: '1px solid #e3e8ef', color: '#9aa5b1' },
-  '.cm-activeLine': { backgroundColor: '#fff8e6' },
-  '.cm-activeLineGutter': { backgroundColor: '#ffefc7' },
+  '.cm-gutters': { backgroundColor: 'var(--cm-gutter-bg)', borderRight: '1px solid var(--cm-gutter-border)', color: 'var(--cm-gutter-text)' },
+  '.cm-activeLine': { backgroundColor: 'var(--cm-active-line)' },
+  '.cm-activeLineGutter': { backgroundColor: 'var(--cm-active-gutter)' },
   '.cm-tooltip-autocomplete ul li': { padding: '2px 8px' },
-  '.cm-completionDetail': { marginLeft: '1em', color: '#637083', fontStyle: 'normal' },
+  '.cm-completionDetail': { marginLeft: '1em', color: 'var(--muted)', fontStyle: 'normal' },
+  '.cm-content': { caretColor: 'var(--text)' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text)' },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'var(--cm-selection)' },
+  '.cm-tooltip': { backgroundColor: 'var(--panel)', color: 'var(--text)', border: '1px solid var(--border)' },
+  '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--accent-2)', color: '#fff' },
+  '.cm-panels': { backgroundColor: 'var(--panel-2)', color: 'var(--text)' },
 });
 
 export class TextEditor {

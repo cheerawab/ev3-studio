@@ -170,7 +170,7 @@
     gap: 5px;
     padding: 2px 9px;
     border-radius: 999px;
-    background: #eef1f5;
+    background: var(--panel-2);
     color: var(--muted, #637083);
     font-weight: 600;
     white-space: nowrap;
@@ -179,20 +179,20 @@
     flex: none;
   }
   .state.s-running {
-    background: #e3f5e8;
+    background: var(--ok-bg);
     color: var(--ok, #2b9348);
   }
   .state.s-finished {
-    background: #e8eefb;
+    background: var(--info-bg);
     color: var(--accent-2, #2f6fde);
   }
   .state.s-error {
-    background: #fde8e8;
+    background: var(--err-bg);
     color: var(--error, #e5383b);
   }
   .state.s-paused {
-    background: #fff4dc;
-    color: #a86a00;
+    background: var(--warn-bg);
+    color: var(--warn-text);
   }
   .name {
     flex: 1;
@@ -213,7 +213,7 @@
     align-items: center;
     gap: 4px;
     border: 1px solid var(--border, #d9dee8);
-    background: #fff;
+    background: var(--panel);
     border-radius: 6px;
     padding: 2px 8px;
     cursor: pointer;
@@ -289,8 +289,8 @@
     margin: 0 8px;
     padding: 8px 10px;
     border-radius: var(--radius, 8px);
-    background: #fde8e8;
-    color: #9b1c1f;
+    background: var(--err-bg);
+    color: var(--err-text);
     font-size: 13px;
     display: flex;
     flex-direction: column;
