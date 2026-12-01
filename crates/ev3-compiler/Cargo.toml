@@ -12,3 +12,4 @@ serde.workspace = true
 
 [dev-dependencies]
 ev3-lang.workspace = true
+ev3-vm.workspace = true

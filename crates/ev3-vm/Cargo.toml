@@ -1,0 +1,11 @@
+[package]
+name = "ev3-vm"
+description = "EV3 brick simulator executing .rbf bytecode"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ev3-bytecode.workspace = true
+serde.workspace = true
+png.workspace = true
