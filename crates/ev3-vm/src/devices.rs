@@ -157,6 +157,20 @@ impl Ui {
         self.run_led = false;
     }
 
+    /// Host "reset state": every brick button released (incl. the debounced/latched state bits
+    /// the program reads) and the status light back to its default – green pulse while a program
+    /// runs (cUiOpen), steady green when it has ended (what the brick UI shows).
+    pub fn reset_hw(&mut self, running: bool) {
+        self.hw_pressed = [false; BUTTONS];
+        self.state = [0; BUTTONS];
+        self.debounce = [0; BUTTONS];
+        self.timer = [0; BUTTONS];
+        self.repeat = [0; BUTTONS];
+        self.click = false;
+        self.led = if running { LED_GREEN_PULSE } else { LED_GREEN };
+        self.run_led = running;
+    }
+
     /// cUiRunScreen with ORIGINAL placeholder graphics (LEGO's bitmaps are not used).
     fn run_screen_step(&mut self) {
         let mut ops = 0;
@@ -480,6 +494,20 @@ impl Motor {
         !matches!(self.drive, Drive::Coast | Drive::Brake)
     }
 
+    /// Host "reset state": shaft back at 0 with both tacho counters 0, standing still, not
+    /// driven (a running command is cancelled, so OUTPUT_READY no longer waits) and not held.
+    /// Settings the program made (polarity, last SPEED/POWER value, owner) are kept.
+    fn reset_hw(&mut self) {
+        self.pos = 0.0;
+        self.vel = 0.0;
+        self.held = false;
+        self.zero_counts = 0.0;
+        self.zero_sensor = 0.0;
+        self.drive = Drive::Coast;
+        self.busy = false;
+        self.target_pct = 0.0;
+    }
+
     pub fn type_id(&self) -> i8 {
         match self.ty {
             MotorType::Large => 7,
@@ -735,6 +763,15 @@ impl Motors {
         Self::each(nos, |i| self.m[i].zero_counts = self.m[i].pos);
     }
 
+    /// Host "reset state" of motor `i` (0..3). A synchronised partner stops as well (its master
+    /// or slave is gone), like a new command on one motor of a pair.
+    pub fn reset_hw(&mut self, i: usize) {
+        if i < self.m.len() {
+            self.detach(i);
+            self.m[i].reset_hw();
+        }
+    }
+
     pub fn clr_count(&mut self, nos: i8) {
         Self::each(nos, |i| self.m[i].zero_sensor = self.m[i].pos);
     }
@@ -897,6 +934,17 @@ impl Sensor {
         }
     }
 
+    /// Host "reset state": every value back to its start value 0 (touch released, bump count 0,
+    /// gyro angle and rate 0 – also relative to the last mode change), change/bump counters 0.
+    /// The attached kind and the mode the program selected are kept. The host pushes the values
+    /// of its controls afterwards; the gyro angle the program sees is `pushed angle - 0`.
+    pub fn reset_hw(&mut self) {
+        self.values = [[0.0; 8]; 8];
+        self.gyro_offset = 0.0;
+        self.changes = 0.0;
+        self.bumps = 0.0;
+    }
+
     pub fn dev_busy(&self, now: u64) -> bool {
         now < self.busy_until
     }
@@ -944,5 +992,69 @@ pub struct Sound {
 impl Sound {
     pub fn busy(&self, now: u64) -> bool {
         matches!(self.until, Some(t) if now < t)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn motor_reset_keeps_program_settings() {
+        let mut ms = Motors::new([MotorType::Large; 4], 0.0);
+        ms.polarity(1, -1);
+        ms.speed(1, 40);
+        ms.start(1, 3);
+        ms.sync(300 * PS_PER_MS);
+        assert!(ms.m[0].pos < -100.0, "reversed: {}", ms.m[0].pos);
+        ms.reset(1);
+        ms.m[0].held = true;
+        ms.reset_hw(0);
+        let m = &ms.m[0];
+        assert_eq!((m.pos, m.vel, m.tacho_counts(), m.tacho_sensor(), m.held, m.busy), (0.0, 0.0, 0, 0, false, false));
+        assert_eq!(m.state().power, 0.0);
+        assert!(!m.running());
+        assert_eq!((m.polarity, m.set_speed, m.owner), (-1.0, -40.0, 3), "program settings kept");
+        // the next START runs with the kept settings
+        ms.start(1, 3);
+        ms.sync(600 * PS_PER_MS);
+        assert!(ms.m[0].pos < -100.0);
+        ms.reset_hw(7); // out of range: ignored
+    }
+
+    #[test]
+    fn sensor_reset_keeps_kind_and_mode() {
+        let mut s = Sensor::new();
+        s.kind = SensorKind::Gyro;
+        s.set_value(0, 0, 40.0);
+        s.set_mode(1, 0, 0);
+        s.set_value(1, 0, 25.0);
+        assert_eq!(s.si(0), 25.0);
+        s.reset_hw();
+        assert_eq!((s.kind, s.mode, s.changes, s.bumps), (SensorKind::Gyro, 1, 0.0, 0.0));
+        assert_eq!(s.si(0), 0.0, "rate 0");
+        s.set_mode(0, 0, 0);
+        assert_eq!(s.si(0), 0.0, "angle 0");
+        s.set_value(0, 0, 10.0);
+        assert_eq!(s.si(0), 10.0);
+    }
+
+    #[test]
+    fn ui_reset_releases_buttons_and_sets_the_default_light() {
+        let mut ui = Ui::new(crate::font::fallback(), false, "p");
+        ui.hw_pressed[1] = true;
+        for _ in 0..5 {
+            ui.tick();
+        }
+        assert!(ui.get_press(2));
+        ui.set_led(5);
+        ui.reset_hw(true);
+        assert!(!ui.get_press(2) && !ui.test_short(2) && !ui.get_bumbed(2));
+        assert!(ui.hw_pressed.iter().all(|p| !p));
+        assert_eq!(ui.led, LED_GREEN_PULSE);
+        ui.tick();
+        assert!(!ui.get_press(2), "stays released at the next tick");
+        ui.reset_hw(false);
+        assert_eq!(ui.led, LED_GREEN);
     }
 }

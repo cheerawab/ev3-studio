@@ -94,6 +94,9 @@ interface Sim {
   setTouch(port: 1 | 2 | 3 | 4, pressed: boolean): void;
   setMotorPosition(port: 0 | 1 | 2 | 3, degrees: number): void;   // turn the shaft by hand (absolute)
   holdMotor(port: 0 | 1 | 2 | 3, held: boolean): void;            // physics does not move it while held
+  resetDevices(): void;                // "reset state": motors/sensors/buttons/LED to start state, program keeps running
+  resetMotor(port: 0 | 1 | 2 | 3): void;
+  resetSensor(port: 1 | 2 | 3 | 4): void;
   motors(): Float64Array;      // 4 x [degrees, speed deg/s, power %, running 0/1, busy 0/1]
   led(): number;               // firmware LED pattern: 0 off, 1 green, 2 red, 3 orange, 4-6 flash g/r/o, 7-9 pulse g/r/o
   soundCount(): number;

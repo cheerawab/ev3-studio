@@ -816,6 +816,42 @@ impl Vm {
         self.clear_idle();
     }
 
+    /// "Reset state": puts the simulated hardware back into its start state, as if the robot was
+    /// picked up and put back – every motor at 0° with tacho counters 0, stopped (a running
+    /// motor command is cancelled; a program waiting in OUTPUT_READY goes on), not held; every
+    /// sensor value 0 (touch released, bump count 0, gyro angle and rate 0); brick buttons
+    /// released; status light default (green pulse while running, green after the end).
+    ///
+    /// The program itself is not touched: it keeps running with its variables, timers, virtual
+    /// clock, LCD contents, sound, sensor kinds/modes and motor settings (polarity, last
+    /// SPEED/POWER value).
+    pub fn reset_devices(&mut self) {
+        self.motors.sync(self.now);
+        for i in 0..self.motors.m.len() {
+            self.motors.reset_hw(i);
+        }
+        for s in self.sensors.iter_mut() {
+            s.reset_hw();
+        }
+        self.ui.reset_hw(self.state == RunState::Running);
+        self.clear_idle();
+    }
+
+    /// [`Vm::reset_devices`] for motor 0..3 (A..D) only.
+    pub fn reset_motor(&mut self, port: u8) {
+        self.motors.sync(self.now);
+        self.motors.reset_hw(port as usize);
+        self.clear_idle();
+    }
+
+    /// [`Vm::reset_devices`] for the sensor on input port 1..4 only.
+    pub fn reset_sensor(&mut self, port: u8) {
+        if let Some(s) = port.checked_sub(1).and_then(|p| self.sensors.get_mut(p as usize)) {
+            s.reset_hw();
+        }
+        self.clear_idle();
+    }
+
     /// The displayed LCD (after the 10 frames/s push).
     pub fn lcd(&self) -> &Lcd {
         &self.ui.shown

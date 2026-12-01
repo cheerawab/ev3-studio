@@ -225,6 +225,13 @@ export function stopSim(): void {
   sim.stop();
 }
 
+/** "Reset state" button / Ctrl+Shift+R: simulated hardware back to its start state (see SimController.resetState). */
+export function resetSim(): void {
+  const running = sim.running;
+  sim.resetState();
+  toast(t(running ? 'sim.resetDoneRunning' : 'sim.resetDone'));
+}
+
 export { undo, redo, setMode };
 
 export function changeLang(l: Lang): void {

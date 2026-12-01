@@ -3,6 +3,105 @@
 Stage B (GUI: Tauri 2 + Svelte 5 + Blockly, core in WebAssembly) – done. Stage A (Rust core)
 details follow further below.
 
+## Job: simulator "reset state" button (after the pinch job)
+Owner's request: 再新增一個重設狀態按鈕 可以重設馬達跟一些感測器狀態 (`docs/stages/job-reset.md`).
+
+Where:
+- **Simulator bar** (the line above the brick, right end, always visible): button 「重設狀態」 /
+  "Reset state" with the Lucide `rotate-ccw` icon and a tooltip that explains it. When the panel
+  is narrower than 360 px (window below 1100 px → 320 px panel) only the icon is shown (CSS
+  container query; the name stays in `aria-label` and the tooltip).
+- **Shortcut Ctrl+Shift+R** (macOS: Cmd+Shift+R), anywhere in the window; a toast says what was
+  reset.
+- **Per port**: a small `rotate-ccw` icon button right of the device menu of every port card that
+  has a device: resets only that motor / sensor (same rules as below, never touches the screen,
+  time or status).
+
+What is reset:
+
+| | program running | stopped, finished or error |
+|---|---|---|
+| motors A–D | shaft 0°, both tacho counters 0, speed 0, power 0 (a running motor command is cancelled; a program waiting for a "turn N degrees" block goes on; a synchronised partner stops too), let go; dial 0° | dial 0° (applied at the next start) |
+| sensor controls 1–4 | defaults: touch released and "keep pressed" off, bump count 0; colour none, reflected 50 %, ambient 20 %; ultrasonic 50 cm; IR proximity 50; gyro angle 0 (also relative to the program's last gyro mode change) and rate 0 | the same defaults |
+| brick buttons | released (also the pressed/bumped state the program reads) | released |
+| status light | green pulse (the default while a program runs) | off (idle) |
+| LCD | kept (the program's picture) | cleared (idle screen) |
+| time / timers | kept, the program's timers go on | time 0 |
+| status | stays "running" | 已停止 / Stopped (a finished or error message goes away) |
+| not touched | program variables, timers, sound, sensor kinds and modes chosen by the program, motor polarity and last speed/power set by the program, device choice per port | device choice per port |
+
+Implementation:
+- `ev3-vm`: `Vm::reset_devices()`, `Vm::reset_motor(0..3)`, `Vm::reset_sensor(1..4)`
+  (`Motor/Sensor/Ui::reset_hw` in `devices.rs`; documented in `crates/ev3-vm/README.md`).
+- `ev3-wasm`: `Sim.reset_devices / reset_motor / reset_sensor`; `core.ts` `Sim.resetDevices /
+  resetMotor / resetSensor` (contract updated in `docs/STAGE_B_CONTRACTS.md`).
+- `SimController.resetState()`, `resetMotor(i)`, `resetSensor(p)`, `isResetStateKey(e)`;
+  `actions.resetSim()` (toast); `App.svelte` shortcut; buttons in `Simulator.svelte` and
+  `PortPanel.svelte`; strings `sim.reset`, `sim.resetHelp`, `sim.resetDone`,
+  `sim.resetDoneRunning`, `sim.resetMotor`, `sim.resetSensor` (zh-Hant + en, no emoji).
+- The WASM package was rebuilt with `npm run wasm` (and again by `npm run build`), so the running
+  `tauri dev` loads the new functions.
+
+Decisions:
+- While running only the hardware is reset (as the job suggested: picking the robot up and
+  putting it back). Motors are stopped (power 0), not left driven; the program's next motor block
+  starts them again. A cancelled "turn N degrees / seconds" counts as finished, so the program does
+  not hang. Settings the program made (polarity, last power) are kept, so its next motor command
+  behaves as before.
+- When no program runs, reset = hardware reset + `stop()` (idle screen, time 0, status stopped),
+  also from "finished" and "error": the virtual timers belong to the program, and the idle screen
+  is what the simulator shows when nothing runs.
+- The VM sets every sensor value to 0 (its start state); the controller pushes the defaults of its
+  controls in the same call, before the next VM step, so the program never reads the zeros. Side
+  effect: the sensor's change counter (`INPUT_DEVICE GET_CHANGES`) counts those pushed values;
+  the EV3 Studio compiler never emits GET_CHANGES/GET_BUMPS.
+- Shortcut Ctrl/Cmd+Shift+R: not used by the app, CodeMirror (installed keymaps searched) or
+  Blockly. In a browser it is "hard reload"; the handler calls `preventDefault` like the existing
+  F5 shortcut. Tauri's default macOS menu has no reload item.
+- Per-port reset is shown only for ports with a device. The gyro card's existing 「歸零」 button
+  is unchanged (it only turns the dial to 0°; the per-port reset also clears the rate and the
+  program-side offset).
+
+| check (this job) | result |
+|---|---|
+| `PATH=/opt/homebrew/opt/openjdk/bin:$PATH cargo test --workspace` | **245 passed, 0 failed, 1 ignored** (+7: ev3-vm 3 unit + 3 integration, ev3-wasm 1) |
+| `cargo clippy --workspace --all-targets` | no warnings |
+| `npm run check` | 0 errors, 0 warnings |
+| `npm run test` | **91 passed** in 12 files (+4 in `sim-controller.test.ts`, +1 in `sim-wasm.test.ts`) |
+| `npm run build` | ok (JS 1.41 MB / 418 KB gzip, WASM 2.09 MB / 665 KB gzip) |
+| `npx playwright test` | not run (job instructions) |
+
+Testing levels:
+- **Tested by unit tests**: ev3-vm `devices.rs` (motor reset keeps polarity / speed / owner and the
+  next START uses them, out-of-range port ignored; sensor reset keeps kind and mode, clears the
+  gyro offset; buttons released incl. state bits, LED default running / ended); ev3-vm
+  integration tests with assembled `.lms` programs (a running program reads tacho 0, gyro 0, bump
+  count 0, touch released, ENTER released after the reset while its loop and the clock go on, LED
+  back to green pulse; a STEP command is cancelled and OUTPUT_READY returns; reset of one motor /
+  one sensor leaves the others alone; a SYNC partner stops; after the end the LED stays green);
+  ev3-wasm binding with the compiled `motor_touch` example; vitest controller with a fake Sim
+  (running: one `resetDevices` call, defaults pushed only to attached sensors, no second button
+  release, same Sim / clock / screen, no gyro-rate jump; not running: idle screen, time 0, next
+  start at 0°, error cleared; per-port; shortcut keys); vitest with the real WASM VM
+  (`motor_touch`: motor B back to 0° and stays off because the touch was released, program keeps
+  running and drawing, holding touch again drives B, per-port motor reset).
+- **Tested against LEGO firmware source**: not applicable – a real brick has no "reset state";
+  this is a simulator feature (the counter/bump semantics reuse the existing CLR_ALL model).
+- **Untested**: look and placement of the buttons in the real app (no Playwright run, no
+  screenshot, app not launched per job instructions); the shortcut inside WKWebView / WebView2
+  and in browsers (whether every browser lets the page cancel Ctrl/Cmd+Shift+R).
+
+Please check by hand:
+1. Desktop app: the 「重設狀態」 button at the right end of the simulator bar and its tooltip; with
+   a narrow window only the icon. Run `motor_touch` with 「保持按下」 on touch 1 (motor B turns),
+   click 重設狀態 → dial B back to 0°, 「保持按下」 off, motor B stays stopped, the program keeps
+   running (time keeps counting, screen shows "deg 0"). After 停止 or when the program has ended
+   → screen blank, time 0:00.0.
+2. Cmd+Shift+R on the MacBook (Ctrl+Shift+R on Windows) does the same, shows a toast and does
+   not reload the window (Windows WebView2 especially).
+3. The small reset icons in the port cards: alignment next to the device menu, each resets only
+   its own port.
+
 ## Job: trackpad pinch zoom (after the icons job)
 Owner's request: 新增可以觸控板雙指滑動放大縮小 (`docs/stages/job-pinch.md`).
 

@@ -34,6 +34,10 @@ export interface Sim {
   setTouch(port: 1 | 2 | 3 | 4, pressed: boolean): void;
   setMotorPosition(port: 0 | 1 | 2 | 3, degrees: number): void;
   holdMotor(port: 0 | 1 | 2 | 3, held: boolean): void;
+  /** Motors, sensors, brick buttons and status light back to their start state (program keeps running). */
+  resetDevices(): void;
+  resetMotor(port: 0 | 1 | 2 | 3): void;
+  resetSensor(port: 1 | 2 | 3 | 4): void;
   motors(): Float64Array;
   led(): number;
   soundCount(): number;
@@ -105,6 +109,15 @@ class SimImpl implements Sim {
   }
   holdMotor(port: 0 | 1 | 2 | 3, held: boolean): void {
     this.s.hold_motor(port, held);
+  }
+  resetDevices(): void {
+    this.s.reset_devices();
+  }
+  resetMotor(port: 0 | 1 | 2 | 3): void {
+    this.s.reset_motor(port);
+  }
+  resetSensor(port: 1 | 2 | 3 | 4): void {
+    this.s.reset_sensor(port);
   }
   motors(): Float64Array {
     return this.s.motors();

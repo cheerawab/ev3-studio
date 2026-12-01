@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Sim, SimButton, SimConfig, SimState, SoundEvent } from '../src/lib/core';
 import type { Ports, SensorDevice } from '../src/lib/types';
 import type { Settings } from '../src/lib/state.svelte';
-import { MAX_FRAME_MS, SimController } from '../src/lib/sim/controller.svelte';
+import { MAX_FRAME_MS, SimController, isResetStateKey } from '../src/lib/sim/controller.svelte';
+import { defaultInputs } from '../src/lib/sim/sensors';
 import type { SoundOut } from '../src/lib/sim/sound';
 import { LCD_H, LCD_W } from '../src/lib/sim/lcd';
 
@@ -68,6 +69,18 @@ class FakeSim implements Sim {
   }
   holdMotor(port: 0 | 1 | 2 | 3, held: boolean): void {
     this.calls.push(['holdMotor', port, held]);
+  }
+  resetDevices(): void {
+    this.calls.push(['resetDevices']);
+    this.m.fill(0);
+    this.ledV = 7;
+  }
+  resetMotor(port: 0 | 1 | 2 | 3): void {
+    this.calls.push(['resetMotor', port]);
+    this.m.fill(0, port * 5, port * 5 + 5);
+  }
+  resetSensor(port: 1 | 2 | 3 | 4): void {
+    this.calls.push(['resetSensor', port]);
   }
   motors(): Float64Array {
     return this.m.slice();
@@ -414,5 +427,165 @@ describe('sim controller', () => {
     t.c.start(rbf, 'p');
     expect(t.sim().of('setMotorPosition')).toContainEqual(['setMotorPosition', 3, -720]);
     t.c.dispose();
+  });
+});
+
+const ZERO_MOTOR = { deg: 0, speed: 0, power: 0, running: false, held: false };
+
+describe('reset state', () => {
+  it('while running resets the hardware and the program keeps running', () => {
+    const t = setup();
+    t.c.setSensorInput(1, { touchLatched: true });
+    t.c.start(rbf, 'p');
+    const s = t.sim();
+    s.screen.fill(1);
+    s.pushes++;
+    s.m.set([400, 300, 50, 1, 1], 5); // motor B driven by the program
+    s.ledV = 2;
+    t.frame(16);
+    for (let i = 0; i < 10; i++) t.frame(20);
+    t.c.pressButton('enter', true);
+    t.c.grabMotor(2);
+    t.c.turnMotor(2, 90);
+    t.c.setSensorInput(2, { color: 5, reflected: 80, ambient: 3 });
+    t.c.setSensorInput(4, { gyroAngle: 120 });
+    t.frame(20);
+    expect(t.c.motors[1]).toMatchObject({ deg: 400, power: 50, running: true });
+    expect(t.c.sensors[3].gyroRate).not.toBe(0);
+    const time = t.c.time;
+    const lcdVersion = t.c.lcdVersion;
+    s.calls.length = 0;
+
+    t.c.resetState();
+
+    expect(s.calls[0]).toEqual(['resetDevices']);
+    // the defaults of the controls go to the attached sensors (port 3 has none)
+    expect(s.calls.slice(1)).toEqual([
+      ['setSensorValue', 1, 0, 0],
+      ['setSensorValue', 2, 0, 50],
+      ['setSensorValue', 2, 1, 20],
+      ['setSensorValue', 2, 2, 0],
+      ['setSensorValue', 4, 0, 0],
+      ['setSensorValue', 4, 1, 0],
+    ]);
+    expect(t.c.motors.map((m) => ({ ...m }))).toEqual([ZERO_MOTOR, ZERO_MOTOR, ZERO_MOTOR, ZERO_MOTOR]);
+    expect(t.c.sensors.map((x) => ({ ...x }))).toEqual([0, 1, 2, 3].map(() => defaultInputs()));
+    expect(t.c.pressed.enter).toBe(false);
+    expect(t.c.led).toBe(7);
+    // the program is not touched: same Sim, clock and screen
+    expect(t.c.status).toBe('running');
+    expect(s.freed).toBe(false);
+    expect(t.sims).toHaveLength(1);
+    expect(t.c.time).toBe(time);
+    expect(t.c.lcdVersion).toBe(lcdVersion);
+    expect(t.c.lcd.every((b) => b === 1)).toBe(true);
+    // the next frame continues the clock; no gyro rate jump from the reset angle
+    t.frame(20);
+    expect(t.c.time).toBeCloseTo(time + 0.02);
+    expect(t.c.sensors[3].gyroRate).toBe(0);
+    expect(t.c.motors[1].deg).toBe(0);
+    expect(t.hasFrame()).toBe(true);
+    // a pointer-up after the reset does not send a second release
+    s.calls.length = 0;
+    t.c.pressButton('enter', false);
+    expect(s.of('setButton')).toEqual([]);
+    t.c.dispose();
+  });
+
+  it('while not running also shows the idle screen and resets the time', () => {
+    const t = setup();
+    t.c.start(rbf, 'p');
+    const s = t.sim();
+    s.endAt = 0.05;
+    s.screen.fill(1);
+    s.pushes++;
+    s.ledV = 1;
+    s.m.set([33, 0, 0, 0, 0], 0);
+    for (let i = 0; i < 6 && t.hasFrame(); i++) t.frame(16);
+    expect(t.c.status).toBe('finished');
+    expect(t.c.time).toBeGreaterThan(0);
+    t.c.setSensorInput(1, { touchLatched: true });
+    t.c.turnMotor(1, 45);
+    t.c.resetState();
+    expect(t.c.status).toBe('idle');
+    expect(t.c.time).toBe(0);
+    expect(t.c.led).toBe(0);
+    expect(t.c.lcd.some((b) => b !== 0)).toBe(false);
+    expect(t.c.motors.map((m) => m.deg)).toEqual([0, 0, 0, 0]);
+    expect(t.c.sensors[0].touchLatched).toBe(false);
+    expect(s.of('resetDevices')).toEqual([]);
+    expect(t.sims).toHaveLength(1);
+    expect(t.hasFrame()).toBe(false);
+    // the next start begins at the reset dials
+    t.c.start(rbf, 'p');
+    expect(t.sim().of('setMotorPosition')).toEqual([0, 1, 2, 3].map((i) => ['setMotorPosition', i, 0]));
+    expect(t.sim().of('setSensorValue')).toContainEqual(['setSensorValue', 1, 0, 0]);
+    t.c.dispose();
+
+    // error state -> stopped, message cleared
+    const u = setup({ throwOnNew: true });
+    u.c.start(rbf, 'x');
+    expect(u.c.status).toBe('error');
+    u.c.resetState();
+    expect(u.c.status).toBe('idle');
+    expect(u.c.error).toBe('');
+    u.c.dispose();
+  });
+
+  it('resets a single motor or sensor port', () => {
+    const t = setup();
+    t.c.turnMotor(2, 200); // idle: only the local dial
+    t.c.resetMotor(2);
+    expect(t.c.motors[2].deg).toBe(0);
+    t.c.setSensorInput(2, { color: 3, reflected: 14 });
+    t.c.resetSensor(2);
+    expect(t.c.sensors[1]).toEqual(defaultInputs());
+    expect(t.sims).toHaveLength(0);
+
+    t.c.start(rbf, 'p');
+    const s = t.sim();
+    t.frame(16);
+    t.c.grabMotor(1);
+    t.c.turnMotor(1, 90);
+    t.c.turnMotor(2, 30);
+    t.c.setSensorInput(1, { touchLatched: true });
+    t.c.setSensorInput(2, { ambient: 70 });
+    s.calls.length = 0;
+    t.c.resetMotor(1);
+    expect(s.calls).toEqual([['resetMotor', 1]]);
+    expect({ ...t.c.motors[1] }).toEqual(ZERO_MOTOR);
+    expect(t.c.motors[2].deg).toBe(30);
+    s.calls.length = 0;
+    t.c.resetSensor(1);
+    expect(s.calls).toEqual([
+      ['resetSensor', 1],
+      ['setSensorValue', 1, 0, 0],
+    ]);
+    expect(t.c.sensors[0].touchLatched).toBe(false);
+    expect(t.c.sensors[1].ambient).toBe(70);
+    expect(t.c.status).toBe('running');
+    s.calls.length = 0;
+    t.c.resetMotor(7);
+    t.c.resetSensor(0);
+    t.c.resetSensor(5);
+    expect(s.calls).toEqual([]);
+    t.c.dispose();
+  });
+
+  it('shortcut is Ctrl+Shift+R or Cmd+Shift+R', () => {
+    const k = (key: string, o: Partial<Record<'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey', boolean>> = {}) => ({
+      key,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      altKey: false,
+      ...o,
+    });
+    expect(isResetStateKey(k('R', { ctrlKey: true, shiftKey: true }))).toBe(true);
+    expect(isResetStateKey(k('r', { metaKey: true, shiftKey: true }))).toBe(true);
+    expect(isResetStateKey(k('r', { ctrlKey: true }))).toBe(false);
+    expect(isResetStateKey(k('R', { shiftKey: true }))).toBe(false);
+    expect(isResetStateKey(k('R', { ctrlKey: true, shiftKey: true, altKey: true }))).toBe(false);
+    expect(isResetStateKey(k('S', { ctrlKey: true, shiftKey: true }))).toBe(false);
   });
 });

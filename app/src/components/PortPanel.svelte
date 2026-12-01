@@ -12,6 +12,7 @@
   import ColorControl from './sim/ColorControl.svelte';
   import SliderControl from './sim/SliderControl.svelte';
   import GyroControl from './sim/GyroControl.svelte';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 
   const tr = (k: string, a?: Record<string, string | number>) => t(k, a, app.lang);
 
@@ -40,6 +41,15 @@
           >
             {#each MOTOR_DEVICES as d (d)}<option value={d}>{tr(`sim.dev.${d}`)}</option>{/each}
           </select>
+          {#if dev !== 'none'}
+            <button
+              class="port-reset"
+              title={tr('sim.resetMotor', { port })}
+              aria-label={tr('sim.resetMotor', { port })}
+              data-testid="port-reset-{port}"
+              onclick={() => sim.resetMotor(i)}
+            ><RotateCcw size={14} aria-hidden="true" /></button>
+          {/if}
         </div>
         {#if dev !== 'none'}
           <MotorControl index={i} />
@@ -67,6 +77,15 @@
           >
             {#each SENSOR_DEVICES as d (d)}<option value={d}>{tr(`sim.dev.${d}`)}</option>{/each}
           </select>
+          {#if dev !== 'none'}
+            <button
+              class="port-reset"
+              title={tr('sim.resetSensor', { port })}
+              aria-label={tr('sim.resetSensor', { port })}
+              data-testid="port-reset-{port}"
+              onclick={() => sim.resetSensor(port)}
+            ><RotateCcw size={14} aria-hidden="true" /></button>
+          {/if}
         </div>
         {#if dev === 'touch'}
           <TouchControl {port} />
@@ -190,6 +209,24 @@
     border-radius: 6px;
     background: #fff;
     color: var(--text, #1f2933);
+  }
+  .port-reset {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--border, #d9dee8);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--muted, #637083);
+    cursor: pointer;
+  }
+  .port-reset:hover {
+    border-color: var(--accent-2, #2f6fde);
+    color: var(--accent-2, #2f6fde);
   }
   .pending {
     font-size: 11px;

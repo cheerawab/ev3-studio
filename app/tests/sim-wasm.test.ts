@@ -124,4 +124,34 @@ describe('simulator with the real VM', () => {
     c.stop();
     c.dispose();
   });
+
+  it('reset state: motor and touch back to the start, the program keeps running', () => {
+    const comp = core.compile(example('motor_touch'), 'en');
+    expect(comp.ok).toBe(true);
+    const { c, run, ports } = harness();
+    ports.sensors[0] = 'touch';
+    c.setSensorInput(1, { touchLatched: true });
+    c.start(comp.rbf!, 'motor_touch');
+    run(1);
+    expect(c.motors[1].power).toBe(50);
+    expect(c.motors[1].deg).toBeGreaterThan(100);
+    const t0 = c.time;
+    c.resetState();
+    expect(c.motors[1]).toMatchObject({ deg: 0, power: 0, running: false });
+    expect(c.sensors[0].touchLatched).toBe(false);
+    expect(c.led).toBe(7); // default light while a program runs (green pulse)
+    run(0.5);
+    expect(c.status).toBe('running');
+    expect(c.time).toBeGreaterThan(t0 + 0.45);
+    expect(Math.abs(c.motors[1].deg)).toBeLessThan(1); // touch released -> motor.B.off()
+    expect(c.led).toBe(3); // the program set light.orange() again
+    expect(darkPixels(c.lcd)).toBeGreaterThan(20); // the program's screen is kept
+    c.setSensorInput(1, { touchHeld: true });
+    run(0.5);
+    expect(c.motors[1].deg).toBeGreaterThan(50);
+    c.resetMotor(1);
+    expect(c.motors[1].deg).toBe(0);
+    c.stop();
+    c.dispose();
+  });
 });

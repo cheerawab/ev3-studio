@@ -757,3 +757,138 @@ fn golden_programs_run_without_panicking() {
         eprintln!("{}: {st:?} after {} instructions", p.display(), v.instructions());
     }
 }
+
+// ------------------------------------------------------------------ host "reset state"
+
+#[test]
+fn reset_devices_while_running_keeps_the_program_running() {
+    // globals: C 0, G 4, Bumps 8, Tch 12, Loops 16, P 20
+    let mut v = vm(r"
+DATA32 C
+DATAF  G
+DATAF  Bumps
+DATAF  Tch
+DATA32 Loops
+DATA8  P
+vmthread MAIN
+{
+  DATA32 T
+  OUTPUT_SPEED(0,1,50)
+  OUTPUT_START(0,1)
+  UI_WRITE(LED,2)
+  INPUT_DEVICE(READY_SI,0,2,0,1,1,G)
+Loop:
+  OUTPUT_GET_COUNT(0,0,C)
+  INPUT_DEVICE(READY_SI,0,2,0,0,1,G)
+  INPUT_DEVICE(GET_BUMPS,0,0,Bumps)
+  INPUT_DEVICE(READY_SI,0,0,0,0,1,Tch)
+  UI_BUTTON(PRESSED,2,P)
+  ADD32(Loops,1,Loops)
+  TIMER_WAIT(10,T)
+  TIMER_READY(T)
+  JR(Loop)
+}
+");
+    v.set_touch(1, true);
+    v.set_sensor(3, SensorKind::Gyro);
+    v.set_sensor_value(3, 0, 30.0); // physical angle at start; the mode switches zero it
+    v.run_until(0.2);
+    v.set_touch(1, false); // one bump
+    v.set_touch(1, true);
+    v.set_sensor_value(3, 0, 100.0);
+    v.set_button(BrickButton::Enter, true);
+    assert_eq!(v.run_until(0.6), RunState::Running);
+    assert!(v.global_i32(0) > 100, "motor A turned: {}", v.global_i32(0));
+    assert_eq!(v.global_f32(4), 70.0, "gyro relative to the last mode change");
+    assert_eq!(v.global_f32(8), 1.0, "bump counted");
+    assert_eq!(v.global_f32(12), 1.0);
+    assert_eq!(v.global_i8(20), 1, "ENTER pressed");
+    assert_eq!(v.led(), 2);
+    let (t0, loops0) = (v.time(), v.global_i32(16));
+
+    v.reset_devices();
+    let m = v.motor(0);
+    assert_eq!((m.degrees, m.speed, m.power, m.running, m.busy), (0.0, 0.0, 0.0, false, false));
+    assert_eq!(v.led(), 7, "status light back to the run default (green pulse)");
+    assert_eq!(v.time(), t0, "the virtual clock is not reset");
+
+    assert_eq!(v.run_until(0.8), RunState::Running, "the program keeps running");
+    assert!(v.global_i32(16) > loops0 + 5, "still looping");
+    assert_eq!(v.global_i32(0), 0, "tacho count 0 and the motor stays stopped");
+    assert_eq!(v.motor(0).degrees, 0.0);
+    assert_eq!(v.global_f32(4), 0.0, "gyro angle 0 (offset of the old mode change cleared)");
+    assert_eq!(v.global_f32(8), 0.0, "bump count cleared");
+    assert_eq!(v.global_f32(12), 0.0, "touch released");
+    assert_eq!(v.global_i8(20), 0, "ENTER released");
+    // the host's controls apply again after the reset
+    v.set_sensor_value(3, 0, 15.0);
+    v.set_touch(1, true);
+    v.run_until(0.9);
+    assert_eq!(v.global_f32(4), 15.0);
+    assert_eq!(v.global_f32(12), 1.0);
+}
+
+#[test]
+fn reset_devices_cancels_a_motor_command_and_ready_goes_on() {
+    let mut v = vm("DATA8 Done\nvmthread MAIN\n{\n  OUTPUT_STEP_SPEED(0,1,50,0,3600,0,1)\n  OUTPUT_READY(0,1)\n  MOVE8_8(1,Done)\n}\n");
+    assert_eq!(v.run_until(0.5), RunState::Running);
+    assert!(v.motor(0).busy && v.motor(0).degrees > 100.0);
+    v.reset_devices();
+    assert_eq!(v.run_until(0.6), RunState::Finished);
+    assert_eq!(v.global_i8(0), 1);
+    assert_eq!(v.motor(0).degrees, 0.0);
+    // after the end the light is steady green, also after a reset
+    v.reset_devices();
+    assert_eq!(v.led(), 1);
+    assert_eq!(v.state(), RunState::Finished);
+}
+
+#[test]
+fn reset_motor_and_sensor_touch_one_port_only() {
+    // globals: T1 0, T2 4
+    let mut v = vm(r"
+DATAF T1
+DATAF T2
+vmthread MAIN
+{
+  DATA32 T
+  OUTPUT_SPEED(0,3,50)
+  OUTPUT_START(0,3)
+Loop:
+  INPUT_DEVICE(READY_SI,0,0,0,0,1,T1)
+  INPUT_DEVICE(READY_SI,0,1,0,0,1,T2)
+  TIMER_WAIT(10,T)
+  TIMER_READY(T)
+  JR(Loop)
+}
+");
+    v.set_touch(1, true);
+    v.set_touch(2, true);
+    v.run_until(0.5);
+    let b0 = v.motor(1).degrees;
+    assert!(v.motor(0).degrees > 100.0 && b0 > 100.0);
+    v.reset_motor(0);
+    v.reset_sensor(2);
+    assert_eq!(v.motor(0).degrees, 0.0);
+    assert!(!v.motor(0).running);
+    assert!(v.motor(1).running, "motor B untouched");
+    v.run_until(0.7);
+    assert_eq!(v.motor(0).degrees, 0.0);
+    assert!(v.motor(1).degrees > b0 + 50.0);
+    assert_eq!(v.global_f32(0), 1.0, "touch 1 untouched");
+    assert_eq!(v.global_f32(4), 0.0, "touch 2 released");
+    // out-of-range ports are ignored
+    v.reset_motor(9);
+    v.reset_sensor(0);
+    v.reset_sensor(5);
+    assert_eq!(v.run_until(0.8), RunState::Running);
+
+    // a synchronised pair: resetting one motor stops its partner too
+    let mut v = vm("vmthread MAIN\n{\n  DATA32 T\n  OUTPUT_STEP_SYNC(0,3,50,0,0,0)\n  TIMER_WAIT(5000,T)\n  TIMER_READY(T)\n}\n");
+    v.run_until(0.5);
+    assert!(v.motor(0).running && v.motor(1).running);
+    v.reset_motor(0);
+    v.run_until(0.6);
+    assert!(!v.motor(0).running && !v.motor(1).running);
+    assert_eq!(v.motor(0).degrees, 0.0);
+}

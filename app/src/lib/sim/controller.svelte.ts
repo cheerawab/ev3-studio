@@ -24,6 +24,11 @@ export const STATS_WINDOW_MS = 1000;
 
 export const BUTTONS: SimButton[] = ['up', 'down', 'left', 'right', 'enter', 'back'];
 
+/** Keyboard shortcut of "reset state": Ctrl+Shift+R (Cmd+Shift+R on macOS). */
+export function isResetStateKey(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>): boolean {
+  return (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'r';
+}
+
 export interface MotorView {
   /** Absolute shaft angle (degrees, unwrapped). While idle: the dial position set by the user. */
   deg: number;
@@ -316,6 +321,58 @@ export class SimController {
     if (!s) return;
     Object.assign(s, patch);
     this.#push(p as SensorPortNo);
+  }
+
+  // ----------------------------------------------------------------------------- reset state
+  /**
+   * "Reset state" (重設狀態): the simulated hardware back to its start state – every motor at 0°
+   * with counters 0, stopped and let go (dial back to 0), every sensor control at its default
+   * (touch released and not latched, colour / reflected / ambient, distance, proximity, gyro angle
+   * and rate 0), brick buttons released, status light default.
+   *
+   * Running: only the hardware is reset; the program keeps running with its clock, variables and
+   * screen (like picking the robot up and putting it back). Not running (stopped, finished or
+   * failed): additionally the idle screen – LCD cleared, time 0, status "stopped" (= `stop()`).
+   */
+  resetState(): void {
+    for (const b of BUTTONS) this.pressed[b] = false;
+    for (let i = 0; i < 4; i++) this.#resetMotorView(i);
+    for (let p = 1; p <= 4; p++) this.#resetSensorInputs(p);
+    const s = this.#s;
+    if (s && this.#status === 'running') {
+      s.resetDevices();
+      for (let p = 1; p <= 4; p++) this.#push(p as SensorPortNo);
+      this.#led = s.led();
+    } else {
+      this.stop();
+    }
+  }
+
+  /** Resets motor `i` (0..3 = A..D) only: dial and counters 0, stopped, let go. */
+  resetMotor(i: number): void {
+    if (!this.motors[i]) return;
+    this.#resetMotorView(i);
+    if (this.#s && this.#status === 'running') this.#s.resetMotor(i as MotorIdx);
+  }
+
+  /** Resets the controls of sensor port `p` (1..4) to their defaults (and that sensor in a running Sim). */
+  resetSensor(p: number): void {
+    if (!this.sensors[p - 1]) return;
+    this.#resetSensorInputs(p);
+    if (this.#s && this.#status === 'running') {
+      this.#s.resetSensor(p as SensorPortNo);
+      this.#push(p as SensorPortNo);
+    }
+  }
+
+  #resetMotorView(i: number): void {
+    Object.assign(this.motors[i], { deg: 0, speed: 0, power: 0, running: false, held: false });
+  }
+
+  #resetSensorInputs(p: number): void {
+    Object.assign(this.sensors[p - 1], defaultInputs());
+    this.#gyroLast[p - 1] = 0;
+    this.#gyroRate[p - 1] = 0;
   }
 
   /** Plain snapshot for Playwright / debugging (`window.__ev3sim.snapshot()`). */

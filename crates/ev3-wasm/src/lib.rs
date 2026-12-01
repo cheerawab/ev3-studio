@@ -183,6 +183,22 @@ impl Sim {
         self.vm.hold_motor(port, held);
     }
 
+    /// "Reset state": motors, sensors, brick buttons and the status light back to their start
+    /// state; the program keeps running (`ev3_vm::Vm::reset_devices`).
+    pub fn reset_devices(&mut self) {
+        self.vm.reset_devices();
+    }
+
+    /// Resets motor 0..3 (A..D) only.
+    pub fn reset_motor(&mut self, port: u8) {
+        self.vm.reset_motor(port);
+    }
+
+    /// Resets the sensor on port 1..4 only.
+    pub fn reset_sensor(&mut self, port: u8) {
+        self.vm.reset_sensor(port);
+    }
+
     /// 4 x [degrees, speed deg/s, power %, running 0/1, busy 0/1].
     pub fn motors(&self) -> Vec<f64> {
         let mut v = Vec::with_capacity(20);
@@ -206,5 +222,41 @@ impl Sim {
         let log = self.vm.sound_log();
         let from = (from as usize).min(log.len());
         json(&log[from..].to_vec())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn motor_touch() -> Sim {
+        let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/motor_touch.ev3s")).unwrap();
+        let (out, rbf) = api::compile(&src, ev3_ir::Lang::En);
+        assert!(out.ok);
+        Sim::new(&rbf, r#"{"motorTypes":["Large","Large","Large","Large"],"programName":"t"}"#, None, None, None, None).unwrap()
+    }
+
+    #[test]
+    fn reset_devices_through_the_binding() {
+        let mut s = motor_touch();
+        s.set_sensor(1, "touch");
+        s.set_touch(1, true);
+        assert_eq!(s.run_until(1.0), "running");
+        assert!(s.motors()[5] > 100.0, "motor B runs while touch 1 is held");
+        s.reset_devices();
+        let m = s.motors();
+        assert_eq!(&m[5..10], &[0.0, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.led(), 7);
+        assert_eq!(s.run_until(1.5), "running", "the program keeps running");
+        assert_eq!(s.motors()[5], 0.0, "touch released by the reset, so the program keeps B off");
+        s.set_touch(1, true);
+        s.run_until(2.0);
+        assert!(s.motors()[5] > 50.0);
+        s.reset_motor(1);
+        assert_eq!(s.motors()[5], 0.0);
+        s.reset_sensor(1);
+        s.run_until(2.5);
+        assert_eq!(s.motors()[5], 0.0, "touch 1 released again");
+        assert!((s.time() - 2.5).abs() < 0.01, "clock not reset");
     }
 }

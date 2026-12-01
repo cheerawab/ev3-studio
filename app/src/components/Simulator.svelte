@@ -13,6 +13,8 @@
   import Square from '@lucide/svelte/icons/square';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+  import { resetSim } from '../lib/actions.svelte';
 
   const tr = (k: string, a?: Record<string, string | number>) => t(k, a, app.lang);
 
@@ -82,6 +84,9 @@
     {#if sim.status === 'running'}
       <button class="stop" title={tr('sim.stopHelp')} onclick={() => sim.stop()} data-testid="sim-stop"><Square size={14} fill="currentColor" aria-hidden="true" />{tr('sim.stop')}</button>
     {/if}
+    <button class="reset" title={tr('sim.resetHelp')} aria-label={tr('sim.reset')} onclick={resetSim} data-testid="sim-reset">
+      <RotateCcw size={14} aria-hidden="true" /><span class="label">{tr('sim.reset')}</span>
+    </button>
   </div>
 
   <!-- The brick is a keyboard target (arrows/Enter/Backspace = brick buttons) while focused. -->
@@ -149,6 +154,7 @@
     padding: 6px 0 4px;
     user-select: none;
     -webkit-user-select: none;
+    container-type: inline-size;
   }
   .bar {
     display: flex;
@@ -201,7 +207,8 @@
     font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
     font-size: 14px;
   }
-  .stop {
+  .stop,
+  .reset {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -211,10 +218,25 @@
     padding: 2px 8px;
     cursor: pointer;
     font-size: 12px;
+    white-space: nowrap;
+    flex: none;
   }
   .stop:hover {
     border-color: var(--error, #e5383b);
     color: var(--error, #e5383b);
+  }
+  .reset:hover {
+    border-color: var(--accent-2, #2f6fde);
+    color: var(--accent-2, #2f6fde);
+  }
+  /* narrow panel: the reset button keeps only its icon (name in the tooltip / aria-label) */
+  @container (max-width: 359px) {
+    .reset .label {
+      display: none;
+    }
+    .reset {
+      padding: 3px 6px;
+    }
   }
   .brick {
     border: 2px solid #7c838c;

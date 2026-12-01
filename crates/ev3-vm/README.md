@@ -14,12 +14,23 @@ vm.run_for(0.5); vm.time(); vm.state(); vm.instructions();
 vm.set_button(BrickButton::Enter, true);
 vm.set_sensor(1, SensorKind::Gyro); vm.set_sensor_value(1, 0, 90.0); vm.set_touch(2, true);
 vm.set_motor_position(0, 45.0); vm.hold_motor(0, true);      // motor ports 0..3 = A..D
+vm.reset_devices(); vm.reset_motor(0); vm.reset_sensor(1);  // host "reset state" (see below)
 vm.lcd(); vm.draw_buffer(); vm.lcd_pushes();                 // Lcd::pixel / to_png / to_ascii
 vm.text_log(); vm.sound_log(); vm.motor(0); vm.led();
 vm.globals(); vm.global_f32(off); vm.global_i8/i16/i32(off); vm.global_str(off); vm.array_f32(h);
 ```
 
 Sensor ports in the host API are 1..4 (as printed on the brick); the bytecode uses 0..3.
+
+`reset_devices()` is the app's "reset state" button – the robot picked up and put back: every
+motor at 0° with both tacho counters 0, stopped (a running command is cancelled, so a program in
+`OUTPUT_READY` goes on; a SYNC partner stops too) and not held; every sensor value 0 incl. the
+touch bump count and the gyro angle relative to the last mode change; change/bump counters 0;
+brick buttons released (debounced state bits too); status light green pulse while running
+(green after the end). Not touched: the program (variables, timers, virtual clock, LCD, sound),
+sensor kinds and modes, motor polarity / last SPEED or POWER value. `reset_motor(port 0..3)` and
+`reset_sensor(port 1..4)` do the same for one port. This is a simulator feature, not firmware
+behaviour.
 
 ## Modelled exactly as the firmware source does it
 

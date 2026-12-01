@@ -20,6 +20,7 @@
   } from './lib/doc.svelte';
   import * as act from './lib/actions.svelte';
   import { ui } from './lib/actions.svelte';
+  import { isResetStateKey } from './lib/sim/controller.svelte';
   import type { BlocksDoc } from './lib/types';
   import type { TextEditor as TextEditorClass } from './lib/editor/view';
 
@@ -70,6 +71,7 @@
     else if (mod && k === 'e') act.exportEv3();
     else if (mod && k === 'b') act.compileRbf();
     else if (mod && k === 'n') act.newProgram(); // browsers keep Ctrl+N for a new window; Ctrl+Alt+N works there
+    else if (isResetStateKey(e)) act.resetSim(); // Ctrl/Cmd+Shift+R (would reload a browser page)
     else if (mod && k === 'z' && !e.shiftKey) undo();
     else if (mod && ((k === 'z' && e.shiftKey) || k === 'y')) redo();
     else if (e.key === 'F5' && e.shiftKey) act.stopSim();

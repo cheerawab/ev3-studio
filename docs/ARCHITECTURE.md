@@ -152,6 +152,8 @@ unconnected sensor ports read NaN (a touch test `NaN > 0.5` is false).
   wall-clock time (advance clamped per frame, paused in hidden tabs); the LCD canvas is redrawn
   only when the VM pushed a new frame (≤ 10 fps, brick behaviour), nearest-neighbour scaled.
   (Decision: WASM also in Tauri instead of a Rust thread – one code path, no IPC per frame.)
+  "Reset state" (`SimController.resetState` → `Vm::reset_devices`) puts motors, sensors, brick
+  buttons and the status light back to their start state without touching the running program.
 * **Source of truth = the text** (`app.source`, canonical `.ev3s`). Block edits →
   `ev3_blocks::blocks_to_program` → `ev3_lang::print` → text. Text edits → parse; the block
   workspace is rebuilt from the IR (`program_to_blocks`) when it becomes visible (mode switch,
