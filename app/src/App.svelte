@@ -87,6 +87,10 @@
     }
   }
 
+  // Read the autosave now, during component setup: the editors mount (and may report an empty
+  // program, which is persisted) before this component's onMount runs.
+  const saved = restoreAutosave();
+
   onMount(() => {
     act.loadSettings();
     act.applyTheme();
@@ -94,7 +98,6 @@
     setLang(app.lang);
     app.desktop = isDesktop;
     void initPlatform();
-    const saved = restoreAutosave();
     if (saved && saved.source.trim()) {
       loadProgram(saved.source, { fileName: saved.fileName, layout: saved.layout, ports: saved.ports });
       app.status = t('msg.restored');
