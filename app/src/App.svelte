@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { installMacMenu, noteKeyAction, runAction } from './lib/macMenu.svelte';
   import { onMount, tick } from 'svelte';
   import Toolbar from './components/Toolbar.svelte';
   import BlocksEditor from './components/BlocksEditor.svelte';
@@ -64,20 +65,23 @@
     if (e.defaultPrevented) return;
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
-    let handled = true;
-    if (mod && k === 'o') act.openFile();
-    else if (mod && k === 's') act.save(e.shiftKey);
-    else if (mod && k === 'e') act.exportEv3();
-    else if (mod && k === 'b') act.compileRbf();
-    else if (mod && k === 'n') act.newProgram(); // browsers keep Ctrl+N for a new window; Ctrl+Alt+N works there
-    else if (isResetStateKey(e)) act.resetSim(); // Ctrl/Cmd+Shift+R (would reload a browser page)
-    else if (mod && k === 'z' && !e.shiftKey) undo();
-    else if (mod && ((k === 'z' && e.shiftKey) || k === 'y')) redo();
-    else if (e.key === 'F5' && e.shiftKey) act.stopSim();
-    else if (e.key === 'F5') act.simulate();
-    else if (e.key === 'F6') act.downloadAndRun();
-    else handled = false;
-    if (handled) e.preventDefault();
+    let id = '';
+    if (mod && k === 'o') id = 'open';
+    else if (mod && k === 's') id = e.shiftKey ? 'save_as' : 'save';
+    else if (mod && k === 'e') id = 'export';
+    else if (mod && k === 'b') id = 'compile';
+    else if (mod && k === 'n') id = 'new'; // browsers keep Ctrl+N for a new window; Ctrl+Alt+N works there
+    else if (isResetStateKey(e)) id = 'reset'; // Ctrl/Cmd+Shift+R (would reload a browser page)
+    else if (mod && k === 'z' && !e.shiftKey) id = 'undo';
+    else if (mod && ((k === 'z' && e.shiftKey) || k === 'y')) id = 'redo';
+    else if (mod && !e.shiftKey && !e.altKey && (k === '1' || k === '2' || k === '3')) id = `mode:${['blocks', 'text', 'split'][Number(k) - 1]}`;
+    else if (mod && k === ',') id = 'settings';
+    else if (e.key === 'F5') id = e.shiftKey ? 'stop' : 'simulate';
+    else if (e.key === 'F6') id = 'download';
+    if (!id) return;
+    e.preventDefault();
+    noteKeyAction(id);
+    runAction(id);
   }
 
   function onBeforeUnload(e: BeforeUnloadEvent) {
@@ -97,6 +101,7 @@
     setLang(app.lang);
     app.desktop = isDesktop;
     void initPlatform();
+    if (isDesktop) void installMacMenu();
     if (saved && saved.source.trim()) {
       loadProgram(saved.source, { fileName: saved.fileName, layout: saved.layout, ports: saved.ports });
       app.status = t('msg.restored');

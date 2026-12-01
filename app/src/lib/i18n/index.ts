@@ -5,8 +5,9 @@ import { core } from './core';
 import { blocks } from './blocks';
 import { sim } from './sim';
 import { desktop } from './desktop';
+import { menu } from './menu';
 
-const tables = [core, blocks, sim, desktop];
+const tables = [core, blocks, sim, desktop, menu];
 
 export const LANGS: Lang[] = ['zh-Hant', 'en'];
 
