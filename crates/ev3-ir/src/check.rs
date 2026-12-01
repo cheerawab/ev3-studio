@@ -13,6 +13,9 @@ pub const RESERVED: &[&str] = &[
     "text", "pass",
 ];
 
+/// Longest text the brick program can hold (64-byte buffers incl. the terminating 0).
+pub const MAX_TEXT_BYTES: usize = 63;
+
 /// Lookup scope for type inference: globals plus the parameters of the current block.
 pub struct Scope<'a> {
     pub globals: HashMap<&'a str, Type>,
@@ -59,7 +62,12 @@ fn infer_inner(e: &Expr, scope: &Scope, d: &mut Vec<Diagnostic>) -> Option<Type>
     match &e.kind {
         ExprKind::Number(_) => Some(Type::Number),
         ExprKind::Bool(_) => Some(Type::Bool),
-        ExprKind::Text(_) => Some(Type::Text),
+        ExprKind::Text(t) => {
+            if t.len() > MAX_TEXT_BYTES {
+                d.push(Diagnostic::error("check.text_too_long", e.span).arg("max", MAX_TEXT_BYTES));
+            }
+            Some(Type::Text)
+        }
         ExprKind::Var(n) => match scope.lookup(n) {
             Some(t) => Some(t),
             None => {
@@ -208,6 +216,11 @@ pub fn check(p: &Program) -> Vec<Diagnostic> {
         }
         if !seen.insert(v.name.as_str()) {
             d.push(Diagnostic::error("check.duplicate_var", v.span).arg("name", &v.name));
+        }
+        if let Literal::Text(t) = &v.init {
+            if t.len() > MAX_TEXT_BYTES {
+                d.push(Diagnostic::error("check.text_too_long", v.span).arg("max", MAX_TEXT_BYTES));
+            }
         }
     }
     let mut fseen = HashSet::new();

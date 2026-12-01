@@ -489,10 +489,21 @@ impl<'a, 'b> Fx<'a, 'b> {
             ExprKind::Text(s) => Str(s.clone()),
             ExprKind::Var(v) => self.var(v).1,
             ExprKind::Binary { op: BinOp::Add, lhs, rhs } => {
+                // The firmware's STRINGS ADD is an unbounded sprintf: cut the right part so the
+                // result fits TEXT_SIZE (all text values are <= TEXT_SIZE-1 bytes by construction).
                 let a = self.text(lhs);
                 let b = self.text(rhs);
+                let la = self.tmp16();
+                let m16 = self.tmp16();
+                let m8 = self.tmp8();
+                let tb = self.tmp_s();
+                self.e(op::STRINGS, &[Int(sub::string::GET_SIZE as i32), a.clone(), la.clone()]);
+                self.e(op::SUB16, &[Int(TEXT_SIZE as i32 - 1), la, m16.clone()]);
+                self.e(op::MOVE16_8, &[m16, m8.clone()]);
+                self.e(op::STRINGS, &[Int(sub::string::DUPLICATE as i32), b, tb.clone()]);
+                self.e(op::WRITE8, &[Int(0), m8, tb.clone()]);
                 let d = self.tmp_s();
-                self.e(op::STRINGS, &[Int(sub::string::ADD as i32), a, b, d.clone()]);
+                self.e(op::STRINGS, &[Int(sub::string::ADD as i32), a, tb, d.clone()]);
                 d
             }
             _ => unreachable!("not a text expression (checked)"),

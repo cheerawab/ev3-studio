@@ -60,7 +60,7 @@ them to the web UI.
 * Opcodes emitted (the VM must implement at least these, exactly as the firmware does):
   `JR JR_FALSE JR_TRUE OBJECT_END OBJECT_START CALL RETURN PROGRAM_STOP NOP`,
   `MOVE8_8 MOVE8_F MOVEF_8 MOVEF_F MOVEF_32 MOVE32_F MOVE32_32 MOVE16_F MOVEF_16`,
-  `ADDF SUBF MULF DIVF ADD32 SUB32 MATH(EXP MOD FLOOR CEIL ROUND ABS NEGATE SQRT LOG LN SIN COS TAN ASIN ACOS ATAN POW TRUNC)`,
+  `ADDF SUBF MULF DIVF ADD32 SUB32 SUB16 MUL8 MOVE16_8 WRITE8 MATH(EXP MOD FLOOR CEIL ROUND ABS NEGATE SQRT LOG LN SIN COS TAN ASIN ACOS ATAN POW TRUNC)`,
   `CP_LTF CP_GTF CP_EQF CP_NEQF CP_LTEQF CP_GTEQF CP_EQ8 CP_NEQ8`, `AND8 OR8 XOR8`,
   `RANDOM`, `STRINGS(DUPLICATE ADD COMPARE VALUE_TO_STRING GET_SIZE)`,
   `ARRAY(CREATEF RESIZE SIZE FILL DELETE) ARRAY_READ ARRAY_WRITE`,
@@ -70,6 +70,10 @@ them to the web UI.
   `OUTPUT_SPEED OUTPUT_POWER OUTPUT_START OUTPUT_STOP OUTPUT_STEP_SPEED OUTPUT_TIME_SPEED
    OUTPUT_STEP_SYNC OUTPUT_TIME_SYNC OUTPUT_READY OUTPUT_CLR_COUNT OUTPUT_GET_COUNT OUTPUT_READ OUTPUT_RESET`,
   `INPUT_DEVICE(READY_SI)` (type 0 = keep, mode = the reading's mode).
+* Text safety: the firmware's `STRINGS ADD`/`DUPLICATE` are unbounded (`sprintf`/`strcpy`).
+  All text values are kept <= 63 bytes: literals are checked (`check.text_too_long`), numbers are
+  converted with at most 20 characters, and before `ADD` the right part is cut with `WRITE8(0, 63 -
+  GET_SIZE(left), copy)`.
 * String constants use `LCS` (0x84). The `.lms` assembler can emit 0x80 like LEGO's (golden tests).
 
 ## Display rule (no flicker)

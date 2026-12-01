@@ -189,3 +189,22 @@ fn lms_assembler_and_compiler_agree_on_encoding() {
     let img = ev3_bytecode::lms::assemble(src, ev3_bytecode::StrPrefix::Old).unwrap();
     assert_eq!(c.bytes, img.to_bytes());
 }
+
+#[test]
+fn examples_compile_and_are_canonically_formatted() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut n = 0;
+    for e in std::fs::read_dir(&dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().and_then(|s| s.to_str()) != Some("ev3s") {
+            continue;
+        }
+        let src = std::fs::read_to_string(&p).unwrap();
+        let c = build(&src);
+        assert_well_formed(&c.bytes);
+        let formatted = ev3_lang::format(&src).unwrap();
+        assert_eq!(formatted, src, "{} is not in canonical format", p.display());
+        n += 1;
+    }
+    assert!(n >= 4);
+}
