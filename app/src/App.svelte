@@ -16,7 +16,7 @@
   import { t, setLang } from './lib/i18n';
   import { initPlatform, isDesktop } from './lib/platform';
   import {
-    attachBlocks, attachText, onBlocksChange, onTextChange, loadProgram, restoreAutosave, perf, docState,
+    attachBlocks, attachText, onBlocksChange, onTextChange, loadProgram, restoreAutosave, persistAutosave, perf, docState,
     resizeBlocks, onPortsChanged, undo, redo, blocksText, type BlocksEditorLike,
   } from './lib/doc.svelte';
   import * as act from './lib/actions.svelte';
@@ -86,6 +86,7 @@
   }
 
   function onBeforeUnload(e: BeforeUnloadEvent) {
+    persistAutosave(); // edits of the last 0.8 s
     if (app.dirty && app.desktop) {
       e.preventDefault();
     }
@@ -106,8 +107,10 @@
       void installMacMenu();
       void initUpdater();
     }
-    if (saved && saved.source.trim()) {
-      loadProgram(saved.source, { fileName: saved.fileName, layout: saved.layout, ports: saved.ports });
+    if (saved) {
+      loadProgram(saved.source, { fileName: saved.fileName, filePath: saved.filePath ?? null, layout: saved.layout, ports: saved.ports });
+      app.dirty = true; // still not saved to a file
+      persistAutosave();
       app.status = t('msg.restored');
     } else {
       loadProgram('', { fileName: t('file.untitled') + '.ev3s' });

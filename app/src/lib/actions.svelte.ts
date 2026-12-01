@@ -5,7 +5,7 @@ import { t, setLang } from './i18n';
 import { platform } from './platform';
 import { sim } from './sim/controller.svelte';
 import {
-  loadProgram, setMode, undo, redo, canonicalSource, analyzeNow, showDiagnostics, perf, onLangChanged,
+  loadProgram, persistAutosave, setMode, undo, redo, canonicalSource, analyzeNow, showDiagnostics, perf, onLangChanged,
 } from './doc.svelte';
 import type { Lang, Layout, Ports, Sidecar } from './types';
 import { askConfirm } from './dialog';
@@ -104,6 +104,7 @@ export async function save(saveAs = false): Promise<void> {
     app.fileName = r.name;
     app.filePath = r.path;
     app.dirty = false;
+    persistAutosave(); // saved: nothing to restore next time
     toast(t('msg.saved', { name: r.name }), 'ok');
   } catch (e) {
     toast(t('msg.save_failed', { err: String(e) }), 'error');

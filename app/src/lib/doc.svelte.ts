@@ -98,7 +98,14 @@ function persist(): void {
   try {
     localStorage.setItem(
       'ev3studio.autosave',
-      JSON.stringify({ source: app.source, fileName: app.fileName, layout: app.layout, ports: app.ports }),
+      JSON.stringify({
+        source: app.source,
+        fileName: app.fileName,
+        filePath: app.filePath,
+        layout: app.layout,
+        ports: app.ports,
+        dirty: app.dirty,
+      }),
     );
   } catch {
     /* storage full or unavailable */
@@ -318,11 +325,27 @@ export function resizeBlocks(): void {
   blocks?.resize();
 }
 
-/** Autosaved work of the last session, if any. */
-export function restoreAutosave(): { source: string; fileName: string; layout: Layout; ports: Ports } | null {
+/** Writes the autosave now (after saving a file, before the window closes). */
+export function persistAutosave(): void {
+  persist();
+}
+
+export interface Autosave {
+  source: string;
+  fileName: string;
+  filePath?: string | null;
+  layout: Layout;
+  ports: Ports;
+  /** the program had changes that were not saved to a file */
+  dirty?: boolean;
+}
+
+/** Work of the last session that was never saved to a file (null if everything was saved). */
+export function restoreAutosave(): Autosave | null {
   try {
     const s = localStorage.getItem('ev3studio.autosave');
-    return s ? JSON.parse(s) : null;
+    const a = s ? (JSON.parse(s) as Autosave) : null;
+    return a && a.dirty === true && a.source.trim() ? a : null;
   } catch {
     return null;
   }
