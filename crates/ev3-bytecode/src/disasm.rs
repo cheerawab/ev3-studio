@@ -115,8 +115,11 @@ pub struct Instr {
     pub operands: Vec<(Par, Decoded)>,
 }
 
+/// (opcode name, (sub table, sub code), parameter kinds after the sub code)
+type Template = (String, Option<(u8, u8)>, Vec<Par>);
+
 /// Parameter kinds of an instruction after its sub code (None = unknown opcode/subcode).
-fn template(b: &[u8], pos: usize) -> Option<(String, Option<(u8, u8)>, Vec<Par>)> {
+fn template(b: &[u8], pos: usize) -> Option<Template> {
     let def = op_def(b[pos])?;
     match def.subp {
         None => Some((def.name.to_string(), None, def.pars.to_vec())),

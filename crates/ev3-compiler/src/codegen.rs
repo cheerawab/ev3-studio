@@ -303,7 +303,7 @@ impl<'a, 'b> Fx<'a, 'b> {
             SensorRead::Timer(t) => {
                 let start = Operand::Global(self.cx.timers[&t]);
                 let now = self.tmp32();
-                self.e(op::TIMER_READ_US, &[now.clone()]);
+                self.e(op::TIMER_READ_US, std::slice::from_ref(&now));
                 self.e(op::SUB32, &[now.clone(), start, now.clone()]);
                 self.e(op::MOVE32_F, &[now, d.clone()]);
                 self.e(op::DIVF, &[d.clone(), Float(1_000_000.0), d.clone()]);

@@ -233,11 +233,7 @@ pub fn lex(src: &str) -> (Vec<Token>, Vec<Diagnostic>) {
     let eof_span = Span::new(src.len() as u32, src.len() as u32, src.split('\n').count() as u32, 1);
     let inner: Vec<Token> = pending.iter().filter(|p| p.0 > 0).map(|p| p.1.clone()).collect();
     let outer: Vec<Token> = pending.iter().filter(|p| p.0 == 0).map(|p| p.1.clone()).collect();
-    if stack.len() > 1 {
-        out.extend(inner);
-    } else {
-        out.extend(inner);
-    }
+    out.extend(inner);
     while stack.len() > 1 {
         stack.pop();
         out.push(Token { tok: Tok::Dedent, span: eof_span });
