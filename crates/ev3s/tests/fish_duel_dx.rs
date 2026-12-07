@@ -1,0 +1,237 @@
+//! Fish Duel DX (examples/fish_duel_dx.ev3s) played by two bots in the simulator: the whole
+//! round runs without a VM error, fish are caught, the shark comes, the round ends with a result
+//! screen, and every displayed frame is complete (the game redraws the whole screen each frame).
+//!
+//! `FISH_DX_FRAMES=<dir>` writes the displayed LCD as PNG ten times per second and the tones
+//! as `sound.txt` (for a video, see tools/fish_duel_dx/video.py);
+//! `FISH_DX_FONTS=builtin` uses the built-in font instead of the brick fonts in reference/fonts.
+
+use ev3_compiler::{compile, CompileOptions, Compiled};
+use ev3_vm::{BrickButton, RunState, Vm, VmConfig};
+use std::path::{Path, PathBuf};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+struct Game {
+    vm: Vm,
+    c: Compiled,
+    frames: Option<PathBuf>,
+    next_png: f64,
+    png_no: u32,
+}
+
+impl Game {
+    fn new() -> Game {
+        let src = std::fs::read_to_string(root().join("examples/fish_duel_dx.ev3s")).unwrap();
+        let p = ev3_lang::parse(&src).unwrap();
+        let c = compile(&p, &CompileOptions::default()).unwrap();
+        let fonts = root().join("reference/fonts");
+        let builtin = std::env::var("FISH_DX_FONTS").map(|v| v == "builtin").unwrap_or(false);
+        let cfg = VmConfig { font_dir: (fonts.exists() && !builtin).then_some(fonts), ..Default::default() };
+        let vm = Vm::new(&c.bytes, cfg).unwrap();
+        let frames = std::env::var("FISH_DX_FRAMES").ok().map(PathBuf::from);
+        if let Some(d) = &frames {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        Game { vm, c, frames, next_png: 0.0, png_no: 0 }
+    }
+
+    fn num(&self, name: &str) -> f32 {
+        self.vm.global_f32(self.c.global(name).unwrap_or_else(|| panic!("no global {name}")).offset)
+    }
+
+    fn arr(&self, name: &str) -> Vec<f32> {
+        let h = self.vm.global_i16(self.c.global(name).unwrap_or_else(|| panic!("no global {name}")).offset);
+        self.vm.array_f32(h).unwrap_or_else(|| panic!("{name} is not a number array"))
+    }
+
+    fn run(&mut self, t: f64) {
+        while self.vm.time() < t {
+            let step = (self.vm.time() + 0.02).min(t).max(self.vm.time() + 1e-6);
+            let st = self.vm.run_until(step);
+            assert!(!matches!(st, RunState::Error(_)), "VM error at {step}: {st:?}");
+            if let Some(dir) = &self.frames {
+                while self.vm.time() >= self.next_png {
+                    std::fs::write(dir.join(format!("f{:05}.png", self.png_no)), self.vm.lcd().to_png(4)).unwrap();
+                    self.png_no += 1;
+                    self.next_png += 0.1;
+                }
+            }
+        }
+    }
+
+    fn press_center(&mut self, at: f64) {
+        self.run(at);
+        self.vm.set_button(BrickButton::Enter, true);
+        self.run(at + 0.15);
+        self.vm.set_button(BrickButton::Enter, false);
+    }
+
+    fn texts(&self) -> Vec<String> {
+        self.vm.text_log().iter().map(|t| t.text.clone()).collect()
+    }
+}
+
+/// A player: turns the reel towards the next fish, strikes, reels in. `speed` = hook speed in
+/// px/s, `sloppy` = strikes a little late.
+struct Bot {
+    p: usize,
+    depth: f64,
+    speed: f64,
+    sloppy: f64,
+    press_until: f64,
+    /// lets go of the reel once while a fish of this kind is on the hook ("the fish gets away")
+    drop_kind: Option<f32>,
+    dropping: bool,
+    /// keeps a hooked fish in the shark's way instead of reeling it in
+    bait: bool,
+}
+
+impl Bot {
+    fn step(&mut self, g: &mut Game, dt: f64) {
+        let p = self.p;
+        let hx = 44.0 + 90.0 * p as f32;
+        let (st, kind, fx, fy, fv) = (g.arr("f_st"), g.arr("f_k"), g.arr("f_x"), g.arr("f_y"), g.arr("f_v"));
+        let hooked = g.arr("p_f")[p];
+        let hw = g.arr("k_hw");
+        let now = g.vm.time();
+        let motor = 1 + p as u8;
+        // where the game has the hook (it follows the reel)
+        self.depth = g.arr("p_d")[p] as f64;
+        let mut target = self.depth;
+        let mut hold = true;
+        if hooked >= 0.0 {
+            target = 0.0;
+            if self.bait && g.num("sh_st") >= 1.0 {
+                target = (g.num("sh_y") as f64 - 40.0).clamp(8.0, 80.0);
+            }
+            if self.drop_kind == Some(kind[hooked as usize]) {
+                hold = false;
+                self.dropping = true;
+            }
+        } else {
+            if self.dropping {
+                // the fish got away: from now on this player holds on
+                self.dropping = false;
+                self.drop_kind = None;
+            }
+            // the fish that reaches the hook first
+            let mut best: Option<(f32, usize)> = None;
+            for i in 0..4 {
+                if st[i] != 0.0 {
+                    continue;
+                }
+                let eta = (hx - fx[i]) / fv[i];
+                if eta > -0.1 && best.is_none_or(|(b, _)| eta < b) {
+                    best = Some((eta, i));
+                }
+            }
+            if let Some((_, i)) = best {
+                target = (fy[i] as f64 - 40.0).clamp(4.0, 80.0);
+                let dx = (fx[i] - hx).abs() as f64;
+                let lead = self.sloppy * fv[i].abs() as f64;
+                if dx + lead <= hw[kind[i] as usize] as f64 && (self.depth - target).abs() < 5.0 && now > self.press_until + 0.3 {
+                    self.press_until = now + 0.08;
+                }
+            }
+        }
+        if hold {
+            let step = self.speed * dt;
+            let turn = (target - self.depth).clamp(-step, step) * 3.0;
+            let deg = g.vm.motor(motor).degrees;
+            g.vm.set_motor_position(motor, deg + turn);
+        }
+        // not held: the fish pulls the free reel
+        g.vm.hold_motor(motor, hold);
+        g.vm.set_touch(1 + p as u8, now < self.press_until);
+    }
+}
+
+#[test]
+fn bots_play_a_round() {
+    let mut g = Game::new();
+    // title
+    g.run(1.5);
+    assert!(g.texts().contains(&"FISH DUEL".to_string()));
+    assert!(g.vm.lcd().count_in(0, 119, 178, 9) > 1200, "sea bed drawn\n{}", g.vm.lcd().to_ascii());
+    g.press_center(3.0);
+    // 3 2 1 GO
+    g.run(5.6);
+    let t = g.texts();
+    assert!(t.contains(&"3".to_string()) && t.contains(&"1".to_string()), "countdown shown");
+    let round = g.num("round_s") as f64;
+    let mut bots = [
+        Bot { p: 0, depth: 0.0, speed: 46.0, sloppy: 0.02, press_until: 0.0, drop_kind: None, dropping: false, bait: true },
+        Bot { p: 1, depth: 0.0, speed: 50.0, sloppy: 0.03, press_until: 0.0, drop_kind: Some(2.0), dropping: false, bait: false },
+    ];
+    let start = g.vm.time();
+    let (mut shark_seen, mut double_seen, mut hooked_seen) = (false, false, false);
+    let (mut gulp_seen, mut lost_seen) = (false, false);
+    let mut pushes = g.vm.lcd_pushes();
+    let mut last_ev = String::new();
+    while g.num("tleft") > 0.0 && g.vm.time() < start + round + 5.0 {
+        let t = g.vm.time() + 0.02;
+        g.run(t);
+        for b in bots.iter_mut() {
+            b.step(&mut g, 0.02);
+        }
+        if g.frames.is_some() {
+            let ev = (g.num("sh_st"), g.arr("p_pop"), g.arr("p_popv"), g.num("mult"));
+            let key = format!("shark {} pop {:?} {:?} x{}", ev.0, ev.1.iter().map(|v| *v > 0.0).collect::<Vec<_>>(), ev.2, ev.3);
+            if key != last_ev {
+                eprintln!("t={:.1} frame {} {key} scores {:?}", g.vm.time(), g.png_no, g.arr("p_sc"));
+                last_ev = key;
+            }
+        }
+        let (pop, popv) = (g.arr("p_pop"), g.arr("p_popv"));
+        gulp_seen |= (0..2).any(|p| pop[p] > 0.0 && popv[p] == -1.0);
+        lost_seen |= (0..2).any(|p| pop[p] > 0.0 && popv[p] == 0.0);
+        shark_seen |= g.num("sh_st") == 2.0;
+        double_seen |= g.num("mult") == 2.0;
+        hooked_seen |= g.arr("p_f").iter().any(|&f| f >= 0.0);
+        // every displayed frame is whole: score bar, boat hull and sea bed are on it
+        if g.vm.lcd_pushes() != pushes {
+            pushes = g.vm.lcd_pushes();
+            let lcd = g.vm.lcd();
+            assert!(lcd.pixel(60, 0) && lcd.pixel(120, 9), "score bar missing at t={t}\n{}", lcd.to_ascii());
+            assert!(lcd.pixel(89, 26), "boat missing at t={t}\n{}", lcd.to_ascii());
+            assert!(lcd.pixel(5, 126), "sea bed missing at t={t}\n{}", lcd.to_ascii());
+        }
+    }
+    let sc = g.arr("p_sc");
+    let n = g.arr("p_n");
+    assert!(hooked_seen && n[0] >= 3.0, "P1 lands fish: scores {sc:?}, fish {n:?}");
+    assert!(sc[0] > 0.0 && sc[1] >= 0.0);
+    assert!(shark_seen, "the shark crossed");
+    assert!(gulp_seen, "the shark ate a fish from a hook");
+    assert!(lost_seen, "a fish dragged its player to the bottom and got away");
+    assert!(double_seen, "double points in the last seconds");
+    assert!(g.texts().contains(&"GO!".to_string()));
+    // the game ran at more than 10 frames per second of game logic
+    assert!(g.num("frames") as f64 > round * 10.0, "frames {}", g.num("frames"));
+    // motors are released at the end, result screen follows
+    let end = g.vm.time();
+    g.run(end + 3.5);
+    let t = g.texts();
+    assert!(t.contains(&"TIME UP!".to_string()));
+    assert!(t.iter().any(|s| s == "P1 WINS!" || s == "P2 WINS!" || s == "DRAW!"), "{:?}", &t[t.len().saturating_sub(12)..]);
+    assert_eq!(g.num("best"), sc[0].max(sc[1]));
+    // sounds: strike, catch and the shark warning were played
+    let freqs: Vec<i32> = g.vm.sound_log().iter().map(|s| s.frequency as i32).collect();
+    for f in [2093, 1568, 165] {
+        assert!(freqs.contains(&f), "tone {f} Hz missing");
+    }
+    // for the video: every tone as "time frequency duration_ms volume"
+    if let Some(dir) = &g.frames {
+        let lines: Vec<String> = g.vm.sound_log().iter().map(|e| format!("{} {} {} {}", e.time, e.frequency, e.duration_ms, e.volume)).collect();
+        std::fs::write(dir.join("sound.txt"), lines.join("\n")).unwrap();
+    }
+    // back to the title and a second round starts
+    g.press_center(end + 6.0);
+    g.run(end + 7.0);
+    g.press_center(end + 7.5);
+    g.run(end + 11.0);
+    assert!(g.num("tleft") > round as f32 - 3.0 && g.arr("p_sc") == vec![0.0, 0.0], "second round started");
+}
