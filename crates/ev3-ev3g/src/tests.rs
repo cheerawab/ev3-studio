@@ -799,3 +799,13 @@ fn print_recipe_table() {
         );
     }
 }
+
+#[test]
+fn warns_that_ev3g_cannot_show_chinese() {
+    let e = export(&parse("screen.text(\"釣魚 OK\", 0, 0)\nwait 1\n"));
+    let w: Vec<&String> = e.warnings.iter().filter(|w| w.starts_with("ev3g.text_glyphs")).collect();
+    assert_eq!(w.len(), 1, "{:?}", e.warnings);
+    assert!(w[0].contains("2 character(s)") && w[0].contains("釣魚"), "{}", w[0]);
+    let e = export(&parse("screen.text(\"fish OK\", 0, 0)\nwait 1\n"));
+    assert!(!e.warnings.iter().any(|w| w.starts_with("ev3g.text_glyphs")), "{:?}", e.warnings);
+}

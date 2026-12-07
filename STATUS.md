@@ -3,6 +3,42 @@
 Stage B (GUI: Tauri 2 + Svelte 5 + Blockly, core in WebAssembly) – done. Stage A (Rust core)
 details follow further below.
 
+## Job: Chinese text on the screen (glyphs built into the compiler)
+Owner's request: 讓 EV3 Studio 可以自動轉換中文字.
+
+- `screen.text("釣魚 " + n + " 條", 0, 0)` just works. The brick fonts are ASCII only, so the
+  compiler draws every other character from a table of 11×11 pixel glyphs (`crates/ev3-glyphs`,
+  10,111 glyphs, 9,159 Chinese characters; converted from the OFL font Cubic 11 by
+  `tools/glyph_font/build.py`). Rules for the user: `docs/LANGUAGE.md` → "Chinese and other
+  non-ASCII text".
+- How (`crates/ev3-compiler/src/codegen.rs`, `crates/ev3-ir/src/text.rs`):
+  - each used character becomes one subcall object `GLYPH_xxxx_s(fg, bg, x, y)`: background
+    cell + the glyph covered with filled rectangles (about a dozen `UI_DRAW FILLRECT` for a
+    Chinese character). Scale 2 (large font) is a second object;
+  - a text whose changing pieces are numbers is laid out at compile time (`text_pieces`);
+  - a text with a text variable/parameter goes to `TEXT_s`, a routine that decodes UTF-8 on the
+    brick (`READ8`), finds the glyph by binary search over the characters the program's texts
+    contain and falls back to plain drawing when the value is all ASCII;
+  - programs without non-ASCII text compile to the same bytes as before.
+- Measured: 18 different characters add 3.3 KB to the `.rbf` (≈185 bytes each); the text
+  routine adds ≈450 bytes; the WASM core grew from 2.09 MB to 2.43 MB.
+- Checker: `check.no_glyph` warning for characters outside the table (drawn as a box). EV3-G
+  export: warning `ev3g.text_glyphs` + a toast (EV3-G cannot show them).
+- GUI: the drag overlay sizes Chinese text (12 px per character); Settings → About shows the
+  font notice and licence (the glyph table stays under SIL OFL 1.1).
+- `examples/fish_duel_dx.ev3s` now has Chinese texts (title, 開始！, 時間到！, 獲勝, 收線！ ...);
+  its bot test checks the glyph pixels on the displayed frames.
+- Tests: `ev3-glyphs` (table format, 國 pixel for pixel, rectangles cover exactly the ink),
+  `ev3-compiler` (6 tests against the VM: layout with letters/numbers, large font, inverse,
+  text variables/parameters, missing glyph box + warning, long texts), `ev3-ev3g` (warning),
+  vitest (text ⇄ blocks, simulate in WASM, overlay size).
+- Checked against the firmware source (`reference/lms2012`): `dLcdFillRect` clips per pixel;
+  `dLcdDrawChar` has a per-pixel path for x not on a byte boundary; `opREAD8`/`opWRITE8`;
+  `CopyParsToLocals` (string parameter, 16-bit alignment: the parameter order keeps offsets
+  aligned); `ObjectCall` makes a second caller wait while a glyph object is busy.
+- **Not tested on a real brick** (none here): drawing speed with many characters per frame
+  (every character is one `CALL`, which costs a scheduler round when other threads are busy).
+
 ## Job: simulator "reset state" button (after the pinch job)
 Owner's request: 再新增一個重設狀態按鈕 可以重設馬達跟一些感測器狀態 (`docs/stages/job-reset.md`).
 

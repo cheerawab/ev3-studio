@@ -3,7 +3,7 @@
   // into the block (number inputs only; inputs holding an expression stay locked).
   import { app } from '../../lib/state.svelte';
   import { t } from '../../lib/i18n';
-  import { screenEdit, setScreenValues, lcdClamp, FONT_CELL } from '../../lib/screenEdit.svelte';
+  import { screenEdit, setScreenValues, lcdClamp, textBox } from '../../lib/screenEdit.svelte';
   import { LCD_H, LCD_W } from '../../lib/sim/lcd';
 
   const tr = (k: string, a?: Record<string, string | number>) => (app.lang, t(k, a));
@@ -14,8 +14,7 @@
   const locked = (...ks: string[]) => ks.some((k) => shape?.v[k] === null || shape?.v[k] === undefined);
 
   // text box
-  const cell = $derived(FONT_CELL[shape?.font ?? 0] ?? FONT_CELL[0]);
-  const textW = $derived(Math.max(1, (shape?.text.length ?? 1)) * cell[0]);
+  const box = $derived(textBox(shape?.text ?? '', shape?.font ?? 0));
 
   function toLcd(e: PointerEvent): [number, number] {
     const r = svg!.getBoundingClientRect();
@@ -116,7 +115,7 @@
     aria-label={tr('sim.screen_edit')}
   >
     {#if shape.kind === 'text'}
-      <rect role="presentation" class="body" class:locked={locked('X', 'Y')} x={n('X')} y={n('Y')} width={textW} height={cell[1]} onpointerdown={(e) => down(e, 'move')} />
+      <rect role="presentation" class="body" class:locked={locked('X', 'Y')} x={n('X')} y={n('Y')} width={box[0]} height={box[1]} onpointerdown={(e) => down(e, 'move')} />
     {:else if shape.kind === 'pixel'}
       <rect role="presentation" class="body" class:locked={locked('X', 'Y')} x={n('X') - 2} y={n('Y') - 2} width="5" height="5" onpointerdown={(e) => down(e, 'move')} />
     {:else if shape.kind === 'rect'}

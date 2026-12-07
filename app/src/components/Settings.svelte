@@ -75,6 +75,10 @@
     <section>
       <h3>{tr('set.about')}</h3>
       <p class="help">{tr('set.about_text', { version: core.version() })}</p>
+      <details class="help">
+        <summary>{tr('set.glyph_font')}</summary>
+        <pre class="license" data-testid="glyph-license">{core.glyphLicense()}</pre>
+      </details>
       {#if app.desktop}
         <div class="row">
           <span class="muted">{tr('upd.version', { version: updateState.version || '?' })}</span>
@@ -96,6 +100,8 @@
   .radio { display: inline-flex; gap: 5px; align-items: center; }
   .help { font-size: 13px; color: var(--text-2); margin: 0 0 8px; line-height: 1.5; }
   .muted { color: var(--muted); font-size: 13px; }
+  details summary { cursor: pointer; }
+  .license { max-height: 180px; overflow: auto; white-space: pre-wrap; font-size: 11px; line-height: 1.4; margin: 6px 0 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; user-select: text; }
   .mono { font-variant-numeric: tabular-nums; }
   button, select { border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; background: var(--panel-2); color: var(--text); cursor: pointer; }
 </style>

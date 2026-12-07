@@ -37,6 +37,12 @@ pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// Notice and licence of the Chinese glyphs built into the compiler (shown in Settings).
+#[wasm_bindgen(js_name = glyphLicense)]
+pub fn glyph_license() -> String {
+    format!("{}\n\n{}", ev3_glyphs::NOTICE, ev3_glyphs::LICENSE)
+}
+
 #[wasm_bindgen]
 pub fn catalog() -> String {
     ev3_blocks::catalog().to_string()

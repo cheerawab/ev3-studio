@@ -139,6 +139,10 @@ class SimImpl implements Sim {
 let catalogCache: unknown = null;
 
 export const core = {
+  /** Notice + licence text of the built-in Chinese glyphs (Cubic 11, SIL OFL 1.1). */
+  glyphLicense(): string {
+    return w.glyphLicense();
+  },
   version(): string {
     return w.version();
   },

@@ -72,6 +72,29 @@ impl Game {
     fn texts(&self) -> Vec<String> {
         self.vm.text_log().iter().map(|t| t.text.clone()).collect()
     }
+
+    /// The displayed picture has the Chinese characters of `text` at (x, y), as `screen.text`
+    /// lays them out (`scale` 2 = large font). The brick-font letters in between are skipped.
+    fn shows(&self, text: &str, x: i32, y: i32, scale: i32) -> bool {
+        let lcd = self.vm.lcd();
+        let mut x = x;
+        for ch in text.chars() {
+            if ch.is_ascii() {
+                x += 8 * scale;
+                continue;
+            }
+            let g = ev3_glyphs::glyph(ch).unwrap_or_else(|| panic!("no glyph for {ch}"));
+            for r in 0..12 {
+                for c in 0..g.advance as i32 {
+                    if lcd.pixel(x + c * scale, y + r * scale) != g.pixel_at(c, r) {
+                        return false;
+                    }
+                }
+            }
+            x += g.advance as i32 * scale;
+        }
+        true
+    }
 }
 
 /// A player: turns the reel towards the next fish, strikes, reels in. `speed` = hook speed in
@@ -154,7 +177,7 @@ fn bots_play_a_round() {
     let mut g = Game::new();
     // title
     g.run(1.5);
-    assert!(g.texts().contains(&"FISH DUEL".to_string()));
+    assert!(g.shows("釣魚對決", 41, 41, 2), "title\n{}", g.vm.lcd().to_ascii());
     assert!(g.vm.lcd().count_in(0, 119, 178, 9) > 1200, "sea bed drawn\n{}", g.vm.lcd().to_ascii());
     g.press_center(3.0);
     // 3 2 1 GO
@@ -169,6 +192,7 @@ fn bots_play_a_round() {
     let start = g.vm.time();
     let (mut shark_seen, mut double_seen, mut hooked_seen) = (false, false, false);
     let (mut gulp_seen, mut lost_seen) = (false, false);
+    let (mut go_seen, mut reel_seen) = (false, false);
     let mut pushes = g.vm.lcd_pushes();
     let mut last_ev = String::new();
     while g.num("tleft") > 0.0 && g.vm.time() < start + round + 5.0 {
@@ -194,6 +218,8 @@ fn bots_play_a_round() {
         // every displayed frame is whole: score bar, boat hull and sea bed are on it
         if g.vm.lcd_pushes() != pushes {
             pushes = g.vm.lcd_pushes();
+            go_seen |= g.shows("開始！", 53, 55, 2);
+            reel_seen |= g.shows("收線！", 2, 12, 1) || g.shows("收線！", 140, 12, 1);
             let lcd = g.vm.lcd();
             assert!(lcd.pixel(60, 0) && lcd.pixel(120, 9), "score bar missing at t={t}\n{}", lcd.to_ascii());
             assert!(lcd.pixel(89, 26), "boat missing at t={t}\n{}", lcd.to_ascii());
@@ -208,15 +234,17 @@ fn bots_play_a_round() {
     assert!(gulp_seen, "the shark ate a fish from a hook");
     assert!(lost_seen, "a fish dragged its player to the bottom and got away");
     assert!(double_seen, "double points in the last seconds");
-    assert!(g.texts().contains(&"GO!".to_string()));
+    assert!(go_seen, "開始！ shown at the start of the round");
+    assert!(reel_seen, "收線！ shown while a big fish pulls a player down");
     // the game ran at more than 10 frames per second of game logic
     assert!(g.num("frames") as f64 > round * 10.0, "frames {}", g.num("frames"));
     // motors are released at the end, result screen follows
     let end = g.vm.time();
+    g.run(end + 1.0);
+    assert!(g.shows("時間到！", 41, 55, 2), "time up\n{}", g.vm.lcd().to_ascii());
     g.run(end + 3.5);
-    let t = g.texts();
-    assert!(t.contains(&"TIME UP!".to_string()));
-    assert!(t.iter().any(|s| s == "P1 WINS!" || s == "P2 WINS!" || s == "DRAW!"), "{:?}", &t[t.len().saturating_sub(12)..]);
+    assert!(g.shows("P1 獲勝！", 29, 37, 2) || g.shows("P2 獲勝！", 29, 37, 2) || g.shows("平手！", 53, 37, 2), "result\n{}", g.vm.lcd().to_ascii());
+    assert!(g.shows("最高 ", 24, 91, 1), "best score line\n{}", g.vm.lcd().to_ascii());
     assert_eq!(g.num("best"), sc[0].max(sc[1]));
     // sounds: strike, catch and the shark warning were played
     let freqs: Vec<i32> = g.vm.sound_log().iter().map(|s| s.frequency as i32).collect();

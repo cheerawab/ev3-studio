@@ -11,6 +11,7 @@ pub mod ast;
 pub mod check;
 pub mod diag;
 pub mod i18n;
+pub mod text;
 pub mod visit;
 
 pub use ast::*;

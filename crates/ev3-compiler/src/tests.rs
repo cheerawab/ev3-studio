@@ -208,3 +208,135 @@ fn examples_compile_and_are_canonically_formatted() {
     }
     assert!(n >= 4);
 }
+
+// ------------------------------------------------------------------ Chinese (non-ASCII) text
+
+fn run(src: &str) -> (crate::Compiled, ev3_vm::Vm) {
+    let c = build(src);
+    assert_well_formed(&c.bytes);
+    let mut vm = ev3_vm::Vm::new(&c.bytes, ev3_vm::VmConfig::default()).unwrap();
+    let st = vm.run_until(0.5);
+    assert!(!matches!(st, ev3_vm::RunState::Error(_)), "{st:?}");
+    (c, vm)
+}
+
+/// The glyph of `ch` is on the screen at (x, y): ink and the background of its cell.
+fn assert_glyph(vm: &ev3_vm::Vm, ch: char, x: i32, y: i32, scale: i32, inverted: bool) {
+    let g = ev3_glyphs::glyph_or_box(ch);
+    for r in 0..12 {
+        for c in 0..g.advance as i32 {
+            for (sx, sy) in [(0, 0), (scale - 1, scale - 1)] {
+                let (px, py) = (x + c * scale + sx, y + r * scale + sy);
+                assert_eq!(vm.lcd().pixel(px, py), g.pixel_at(c, r) != inverted, "{ch} at ({x}, {y}): pixel ({px}, {py})\n{}", vm.lcd().to_ascii());
+            }
+        }
+    }
+}
+
+/// The region (x, y, w, h) shows the same pixels in both simulators.
+fn assert_same(a: &ev3_vm::Vm, b: &ev3_vm::Vm, x: i32, y: i32, w: i32, h: i32) {
+    for py in y..y + h {
+        for px in x..x + w {
+            assert_eq!(a.lcd().pixel(px, py), b.lcd().pixel(px, py), "pixel ({px}, {py})\n{}\n--- expected\n{}", a.lcd().to_ascii(), b.lcd().to_ascii());
+        }
+    }
+}
+
+#[test]
+fn chinese_text_is_drawn_with_glyphs() {
+    let (c, vm) = run("screen.text(\"釣魚\", 10, 20)\nwait 1\n");
+    assert_eq!(c.objects, vec!["MAIN", "GLYPH_91E3_1", "GLYPH_9B5A_1"]);
+    assert_glyph(&vm, '釣', 10, 20, 1, false);
+    assert_glyph(&vm, '魚', 22, 20, 1, false);
+    assert_eq!(vm.lcd().count_in(0, 0, 178, 20), 0);
+    assert_eq!(vm.lcd().count_in(34, 0, 144, 128), 0);
+    // a glyph is drawn once per use but exists once in the program
+    let (c, vm) = run("screen.text(\"魚魚\", 0, 0)\nscreen.text(\"魚\", 100, 50, invert=True)\nwait 1\n");
+    assert_eq!(c.objects, vec!["MAIN", "GLYPH_9B5A_1"]);
+    assert_glyph(&vm, '魚', 12, 0, 1, false);
+    // inverted: white character on a black cell
+    assert_glyph(&vm, '魚', 100, 50, 1, true);
+    assert!(c.warnings.is_empty(), "{:?}", c.warnings);
+}
+
+#[test]
+fn chinese_text_mixes_with_letters_and_numbers() {
+    let (c, vm) = run("var n = 7\nscreen.text(\"分數 \" + n + \" 分A\", 0, 20)\nwait 1\n");
+    assert_eq!(c.objects, vec!["MAIN", "GLYPH_5206_1", "GLYPH_6578_1"]);
+    assert_glyph(&vm, '分', 0, 20, 1, false);
+    assert_glyph(&vm, '數', 12, 20, 1, false);
+    // "7" follows the space after the two characters (24 + 8), one pixel lower than the
+    // characters' top; the pieces after the number start where it ends
+    let (_, plain) = run("screen.text(\"7\", 32, 21)\nscreen.text(\"A\", 60, 21)\nwait 1\n");
+    assert_same(&vm, &plain, 24, 20, 24, 12);
+    assert_glyph(&vm, '分', 48, 20, 1, false);
+    assert_same(&vm, &plain, 60, 20, 8, 12);
+    // a longer number moves what follows
+    let (_, vm) = run("var n = 123\nscreen.text(\"分\" + n + \"數\", 0, 0)\nwait 1\n");
+    assert_glyph(&vm, '數', 12 + 3 * 8, 0, 1, false);
+    // constant positions need no arithmetic at run time, variable ones do
+    let l = assert_well_formed(&build("var x = 5\nscreen.text(\"魚a魚\", 3, 4)\nscreen.text(\"魚a魚\", x, x)\n").bytes);
+    assert!(l.contains("CALL(2,4,1,0,3,4)") && l.contains("CALL(2,4,1,0,23,4)"), "{l}");
+    assert!(l.contains("UI_DRAW(TEXT,1,15,5,'a')"), "{l}");
+}
+
+#[test]
+fn large_font_doubles_the_glyphs() {
+    let (c, vm) = run("screen.text(\"魚A\", 4, 6, font=2)\nwait 1\n");
+    assert_eq!(c.objects, vec!["MAIN", "GLYPH_9B5A_2"]);
+    assert_glyph(&vm, '魚', 4, 6, 2, false);
+    let (_, plain) = run("screen.text(\"A\", 28, 9, font=2)\nwait 1\n");
+    assert_same(&vm, &plain, 28, 6, 16, 24);
+}
+
+#[test]
+fn text_variables_with_chinese_are_drawn_by_the_text_routine() {
+    let src = "var s = \"魚\"\n\ndef show(m: text):\n    screen.text(m, 0, 30)\n\ns = s + \"A釣\"\nscreen.text(s, 0, 0)\nshow(\"好 OK\")\nscreen.text(\"大\" + s, 2, 60, font=2)\nscreen.text(\"國\", 150, 0)\nwait 1\n";
+    let (c, vm) = run(src);
+    assert!(c.objects.contains(&"TEXT_1".to_string()) && c.objects.contains(&"TEXT_2".to_string()), "{:?}", c.objects);
+    // line 1: variable s = 魚A釣
+    assert_glyph(&vm, '魚', 0, 0, 1, false);
+    let (_, plain) = run("screen.text(\"A\", 12, 1)\nscreen.text(\"OK\", 20, 31)\nscreen.text(\"A\", 50, 63, font=2)\nwait 1\n");
+    assert_same(&vm, &plain, 12, 0, 8, 12);
+    assert_glyph(&vm, '釣', 20, 0, 1, false);
+    // line 2: a text parameter
+    assert_glyph(&vm, '好', 0, 30, 1, false);
+    assert_same(&vm, &plain, 20, 30, 16, 12);
+    // line 3: fixed piece + variable, large
+    assert_glyph(&vm, '大', 2, 60, 2, false);
+    assert_glyph(&vm, '魚', 26, 60, 2, false);
+    assert_same(&vm, &plain, 50, 60, 16, 24);
+    assert_glyph(&vm, '釣', 66, 60, 2, false);
+    // a text that never meets a variable is still laid out by the compiler
+    assert_glyph(&vm, '國', 150, 0, 1, false);
+    // a text that is all ASCII when it is drawn looks exactly as in a program without Chinese
+    let (_, a) = run("var s = \"魚\"\nvar t = \"gy\"\nt = t + \"Q\"\nscreen.text(t, 3, 5)\nscreen.text(t + 1, 90, 40, font=2, invert=True)\nwait 1\n");
+    let (_, b) = run("var s = \"x\"\nvar t = \"gy\"\nt = t + \"Q\"\nscreen.text(t, 3, 5)\nscreen.text(t + 1, 90, 40, font=2, invert=True)\nwait 1\n");
+    assert_same(&a, &b, 0, 0, 178, 128);
+    assert!(a.lcd().count_in(0, 0, 178, 128) > 100);
+    // no Chinese in any variable: a text variable is drawn the plain way
+    let c = build("var s = \"hi\"\nscreen.text(s, 0, 0)\nscreen.text(\"魚\" + s, 0, 20)\n");
+    assert_eq!(c.objects, vec!["MAIN", "GLYPH_9B5A_1"]);
+}
+
+#[test]
+fn characters_without_a_glyph_show_a_box_and_warn() {
+    let (c, vm) = run("var s = \"\u{1F600}b\"\nscreen.text(\"a\u{1F600}魚\", 0, 0)\nscreen.text(s, 0, 20)\nwait 1\n");
+    assert_eq!(c.warnings.iter().filter(|w| w.key == "check.no_glyph").count(), 2, "{:?}", c.warnings);
+    assert_glyph(&vm, '\u{1F600}', 8, 0, 1, false);
+    assert_glyph(&vm, '魚', 20, 0, 1, false);
+    assert_glyph(&vm, '\u{1F600}', 0, 20, 1, false);
+    let (_, plain) = run("screen.text(\"b\", 12, 21)\nwait 1\n");
+    assert_same(&vm, &plain, 12, 20, 8, 12);
+}
+
+#[test]
+fn long_chinese_text_fits_when_written_directly() {
+    // 30 characters = 90 bytes: more than a text variable holds, fine as a fixed piece
+    let long = "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十";
+    let (_, vm) = run(&format!("var n = 1\nscreen.text(\"{long}\" + n, 0, 0)\nwait 1\n"));
+    assert_glyph(&vm, '十', 9 * 12, 0, 1, false);
+    let p = ev3_lang::parse(&format!("var s = \"\"\ns = \"{long}\"\n")).unwrap();
+    let e = compile(&p, &CompileOptions::default()).unwrap_err();
+    assert_eq!(e[0].key, "check.text_too_long");
+}

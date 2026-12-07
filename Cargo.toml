@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/ev3-glyphs",
     "crates/ev3-ir",
     "crates/ev3-lang",
     "crates/ev3-bytecode",
@@ -26,6 +27,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 roxmltree = "0.20"
 png = "0.17"
 clap = { version = "4", features = ["derive"] }
+ev3-glyphs = { path = "crates/ev3-glyphs" }
 ev3-ir = { path = "crates/ev3-ir" }
 ev3-lang = { path = "crates/ev3-lang" }
 ev3-bytecode = { path = "crates/ev3-bytecode" }

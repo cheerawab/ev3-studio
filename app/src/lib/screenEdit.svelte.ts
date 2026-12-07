@@ -38,6 +38,27 @@ export const SCREEN_INPUTS: Record<ScreenShapeKind, string[]> = {
 /** Character cell of the brick fonts (width, height) by font number. */
 export const FONT_CELL: Record<number, [number, number]> = { 0: [8, 9], 1: [8, 8], 2: [16, 16] };
 
+/**
+ * Size of a text on the LCD (width, height). Characters outside ASCII (Chinese ...) are drawn
+ * as 12 px glyphs (24 px with the large font), and a line with such characters is 12 (24) px high.
+ * (Mirrors the compiler: crates/ev3-compiler text_pieces; narrow accented letters are a bit
+ * narrower than assumed here.)
+ */
+export function textBox(text: string, font: number): [number, number] {
+  const cell = FONT_CELL[font] ?? FONT_CELL[0];
+  const scale = font === 2 ? 2 : 1;
+  let w = 0;
+  let glyphs = false;
+  for (const ch of text) {
+    if (ch.charCodeAt(0) < 0x80) w += cell[0];
+    else {
+      w += 12 * scale;
+      glyphs = true;
+    }
+  }
+  return [Math.max(cell[0], w), glyphs ? 12 * scale : cell[1]];
+}
+
 export const screenEdit = $state({ shape: null as ScreenShape | null });
 
 type Setter = (blockId: string, values: Record<string, number>, phase: 'start' | 'move' | 'end') => void;

@@ -68,6 +68,15 @@ npm run tauri dev                                # 開發模式（改程式會�
 - `程式.ev3s.layout.json`：積木的位置和連接埠設定（可有可無）。
 - 開啟 `.ev3`（EV3 Lab 專案）會自動轉成 EV3 Studio 程式。
 
+### 中文字
+EV3 主機自己的字型只有英文、數字和符號。在 EV3 Studio 裡，`screen.text("釣魚 " + n + " 條", 0, 0)` 這樣直接打中文就可以：編譯時會把用到的字自動轉成 11×11 的點陣圖一起放進程式（大字型 `font=2` 會放大成 22×22）。
+
+- 一個中文字佔 12×12 像素，一行大約 14 個字，整個螢幕約 10 行。
+- 收錄約 9,000 個繁體常用字、注音、日文假名和全形標點；沒收錄的字會畫成方框，並在「問題」裡提醒。
+- 文字變數最多 63 個位元組，中文一個字佔 3 個位元組，所以變數裡最多放 21 個中文字。直接寫在 `screen.text` 裡的字不受這個限制。
+- 只有編譯成 `.rbf` 和模擬器會顯示中文；匯出成 EV3-G（`.ev3`）的版本在主機上是空白（EV3 Lab 的顯示積木做不到）。
+- 字形取自開源點陣字型「俐方體11號」（SIL OFL 1.1，詳見 `crates/ev3-glyphs/assets/README.md`）。
+
 ### 主機字型
 模擬器內建一套 EV3 Studio 自己畫的像素字型。如果你有 EV3 主機的字型檔（`brick_font_2011_v1.3-regular.bmp` 等四個 .bmp），可以在「設定 → 主機字型」選擇，模擬器的字就會和主機一模一樣。
 
@@ -76,7 +85,7 @@ npm run tauri dev                                # 開發模式（改程式會�
 - Rust：`cargo test --workspace`、`cargo clippy --workspace --all-targets`。
 - 前端（`app/`）：`npm run check`、`npm run test`、`npm run build`、`npx playwright test`（headless；第一次先執行 `npx playwright install chromium`）。
 - 沒有主機也能試連線流程：`EV3_STUDIO_MOCK_BRICK=1` 啟動桌面版，搜尋時會出現一台模擬主機。
-- 授權：MIT（見 `LICENSE`）。
+- 授權：MIT（見 `LICENSE`）。內建的中文字形表（`crates/ev3-glyphs/assets/glyphs.bin`）轉自俐方體11號，依 SIL Open Font License 1.1 授權（同資料夾的 `OFL.txt`）。
 
 ---
 
@@ -127,6 +136,11 @@ blocks and text).
 Files: `name.ev3s` (the program, canonical text), optional `name.ev3s.layout.json` (block positions
 and port setup). Opening a `.ev3` imports an EV3 Lab project.
 
+Chinese text: the brick's fonts are ASCII only, so the compiler turns every other character of
+a `screen.text` into an 11×11 pixel glyph (22×22 with `font=2`) that travels inside the program.
+About 9,000 Traditional Chinese characters, bopomofo, kana and full-width punctuation are
+included; `.rbf` and the simulator only (EV3-G exports stay blank).
+
 Brick fonts: the simulator ships its own original pixel fonts. If you have the brick's font files
 (four `.bmp`), choose them in Settings → Brick fonts for pixel-exact text.
 
@@ -135,4 +149,6 @@ Architecture `docs/ARCHITECTURE.md`, language `docs/LANGUAGE.md`, verified facts
 `docs/VERIFIED.md`, progress `STATUS.md`. Tests: `cargo test --workspace`,
 `cargo clippy --workspace --all-targets`; in `app/`: `npm run check`, `npm run test`,
 `npm run build`, `npx playwright test` (headless; run `npx playwright install chromium` once).
-`EV3_STUDIO_MOCK_BRICK=1` makes the desktop app list a simulated brick. License: MIT.
+`EV3_STUDIO_MOCK_BRICK=1` makes the desktop app list a simulated brick. License: MIT; the
+built-in Chinese glyph table (`crates/ev3-glyphs/assets/glyphs.bin`, converted from the font
+Cubic 11) is under the SIL Open Font License 1.1 (`OFL.txt` in the same folder).

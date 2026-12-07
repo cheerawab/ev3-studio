@@ -150,7 +150,9 @@ export async function exportEv3(): Promise<void> {
   try {
     const p = await platform.saveBinary(`${brickName(app.fileName)}.ev3`, r.bytes, 'ev3');
     if (!p) return;
-    const warn = r.warnings.length ? ' ' + t('msg.export_warnings', { n: r.warnings.length }) : '';
+    // Chinese text does not survive the export: say so here, not only in the console
+    const noGlyphs = r.warnings.some((w) => w.startsWith('ev3g.text_glyphs')) ? ' ' + t('msg.export_no_glyphs') : '';
+    const warn = noGlyphs + (r.warnings.length ? ' ' + t('msg.export_warnings', { n: r.warnings.length }) : '');
     toast(t('msg.exported', { name: p, blocks: r.blockCount }) + warn, r.warnings.length ? 'info' : 'ok');
     if (r.warnings.length) console.warn('EV3-G export warnings', r.warnings);
   } catch (e) {

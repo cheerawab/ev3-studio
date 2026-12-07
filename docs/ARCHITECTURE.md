@@ -18,6 +18,7 @@
 
 | crate | role | depends on |
 |---|---|---|
+| `ev3-glyphs` | 11×11 pixel glyphs for non-ASCII screen text (table converted from the OFL font Cubic 11 by `tools/glyph_font/build.py`), glyph → rectangles | – |
 | `ev3-ir` | program model (`Program`, `Stmt`, `Expr`, `SensorRead` ...), type checker, diagnostics with i18n keys, zh-Hant/en message table | serde |
 | `ev3-lang` | text language: lexer, parser (IR + spans + ids), printer (canonical formatting) | ev3-ir |
 | `ev3-bytecode` | opcode tables (generated from the firmware headers by `tools/gen_optable.py`), parameter encoder, `Code` builder with labels, `.rbf` image writer/parser, disassembler, `.lms` assembler (byte-identical to LEGO's `assembler.jar`) | serde |

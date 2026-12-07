@@ -249,7 +249,36 @@ pub fn check(p: &Program) -> Vec<Diagnostic> {
     }
     check_recursion(p, &mut d);
     check_motor_kinds(p, &mut d);
+    check_glyphs(p, &mut d);
     d
+}
+
+/// Warns about characters that cannot be drawn: not in the brick fonts (ASCII) and not in the
+/// glyph table. They show as a box.
+fn check_glyphs(p: &Program, d: &mut Vec<Diagnostic>) {
+    let warn = |text: &str, span: Span, d: &mut Vec<Diagnostic>| {
+        let missing = crate::text::chars_without_glyph(text);
+        if !missing.is_empty() {
+            d.push(Diagnostic::warning("check.no_glyph", span).arg("chars", missing));
+        }
+    };
+    for v in &p.vars {
+        if let Literal::Text(t) = &v.init {
+            warn(t, v.span, d);
+        }
+    }
+    let bodies = p.functions.iter().map(|f| &f.body).chain(p.threads.iter().map(|t| &t.body));
+    for b in bodies {
+        walk_stmts(b, &mut |s| {
+            for e in crate::visit::stmt_exprs(&s.kind) {
+                walk_expr(e, &mut |x| {
+                    if let ExprKind::Text(t) = &x.kind {
+                        warn(t, x.span, d);
+                    }
+                });
+            }
+        });
+    }
 }
 
 fn check_body(p: &Program, body: &[Stmt], scope: &Scope, loop_depth: u32, d: &mut Vec<Diagnostic>) {
@@ -323,7 +352,16 @@ fn check_stmt(p: &Program, s: &Stmt, scope: &Scope, loop_depth: u32, d: &mut Vec
         }
         StmtKind::Screen(c) => {
             if let ScreenCmd::Text { value, font, .. } = c {
-                if let Some(t) = infer_inner(value, scope, d) {
+                let parts = crate::text::text_parts(value, scope);
+                if crate::text::has_glyph_chars(&parts) && crate::text::is_laid_out_by_compiler(&parts) {
+                    // Drawn piece by piece (see `text`): the pieces never share a text buffer, so
+                    // the fixed ones may be longer than MAX_TEXT_BYTES.
+                    for part in &parts {
+                        if let crate::text::TextPart::Changing(e, _) = part {
+                            infer_inner(e, scope, d);
+                        }
+                    }
+                } else if let Some(t) = infer_inner(value, scope, d) {
                     if t != Type::Text && t != Type::Number && t != Type::Bool {
                         d.push(mismatch(value.span, "what.value", Type::Text, t));
                     }

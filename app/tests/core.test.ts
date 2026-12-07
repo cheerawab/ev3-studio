@@ -62,6 +62,37 @@ describe('wasm core', () => {
     }
   });
 
+  it('draws Chinese text (glyphs come with the compiler)', () => {
+    const src = 'var n = 3\n\nscreen.text("釣魚 " + n + " 條", 10, 20)\nwait 1\n';
+    expect(core.check(src, 'zh-Hant').diagnostics).toEqual([]);
+    // blocks keep the text as written
+    const tb = core.textToBlocks(src, null, 'zh-Hant');
+    expect(core.blocksToText(JSON.parse(JSON.stringify(tb.doc)), 'zh-Hant').text).toBe(src);
+    const c = core.compile(src, 'zh-Hant');
+    expect(c.ok).toBe(true);
+    const sim = core.newSim(c.rbf!, { motorTypes: ['Large', 'Large', 'Large', 'Large'], programName: 'zh' });
+    expect(sim.runUntil(0.5)).toBe('running');
+    const lcd = sim.lcd();
+    const ink = (x0: number, w: number) => {
+      let n = 0;
+      for (let y = 20; y < 32; y++) for (let x = x0; x < x0 + w; x++) n += lcd[y * 178 + x];
+      return n;
+    };
+    // 釣 and 魚 are dense 11x11 characters at x = 10 and 22, then a space, "3", a space, 條
+    expect(ink(10, 12)).toBeGreaterThan(40);
+    expect(ink(22, 12)).toBeGreaterThan(40);
+    expect(ink(34, 8)).toBe(0);
+    expect(ink(42, 8)).toBeGreaterThan(8);
+    expect(ink(58, 12)).toBeGreaterThan(40);
+    expect(lcd.reduce((a, b) => a + b, 0)).toBe(ink(10, 60));
+    sim.free();
+    // a character without a glyph is a warning, not an error
+    const w = core.check('screen.text("\u{1F600}", 0, 0)\n', 'zh-Hant');
+    expect(w.ok).toBe(true);
+    expect(w.diagnostics.map((d) => d.severity)).toEqual(['warning']);
+    expect(w.diagnostics[0].message).toContain('方框');
+  });
+
   it('formats', () => {
     expect(core.format('var  a=1\n', 'en').text).toBe('var a = 1\n');
   });

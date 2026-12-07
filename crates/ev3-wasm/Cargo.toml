@@ -9,6 +9,7 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+ev3-glyphs.workspace = true
 ev3-ir.workspace = true
 ev3-lang.workspace = true
 ev3-compiler.workspace = true

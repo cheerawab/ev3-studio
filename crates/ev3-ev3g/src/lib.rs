@@ -187,6 +187,16 @@ pub fn export_ev3(p: &Program, opts: &ExportOptions) -> Result<Export, ExportErr
     if !rep.is_ok() {
         return Err(ExportError::Internal(rep.problems));
     }
+    let glyphs = ev3_ir::text::glyph_chars(p);
+    if !glyphs.is_empty() {
+        // EV3-G's Display block passes the text to the firmware, whose fonts only have ASCII:
+        // other characters are left out (dLcdDrawChar), each of their bytes takes an empty cell.
+        warnings.push(format!(
+            "ev3g.text_glyphs: EV3-G programs cannot show the {} character(s) outside ASCII used here ({}): they stay blank on the brick. Compile to .rbf to see them",
+            glyphs.len(),
+            glyphs.iter().take(12).collect::<String>()
+        ));
+    }
     if block_count > opts.max_blocks {
         warnings.push(format!(
             "ev3g.size_blocks: {block_count} blocks (EV3-G 1.4.5 opened ~100-block generated programs but crashed on 224+)"

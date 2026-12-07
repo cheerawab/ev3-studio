@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+ev3-glyphs.workspace = true
 ev3-ir.workspace = true
 ev3-bytecode.workspace = true
 serde.workspace = true

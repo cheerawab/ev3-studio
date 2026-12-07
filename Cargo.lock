@@ -1055,6 +1055,7 @@ name = "ev3-compiler"
 version = "0.1.0"
 dependencies = [
  "ev3-bytecode",
+ "ev3-glyphs",
  "ev3-ir",
  "ev3-lang",
  "ev3-vm",
@@ -1073,9 +1074,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ev3-glyphs"
+version = "0.1.0"
+
+[[package]]
 name = "ev3-ir"
 version = "0.1.0"
 dependencies = [
+ "ev3-glyphs",
  "serde",
  "serde_json",
 ]
@@ -1128,6 +1134,7 @@ dependencies = [
  "ev3-bytecode",
  "ev3-compiler",
  "ev3-ev3g",
+ "ev3-glyphs",
  "ev3-ir",
  "ev3-lang",
  "ev3-vm",
@@ -1144,6 +1151,7 @@ dependencies = [
  "ev3-bytecode",
  "ev3-compiler",
  "ev3-ev3g",
+ "ev3-glyphs",
  "ev3-ir",
  "ev3-lang",
  "ev3-link",

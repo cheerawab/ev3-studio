@@ -3,8 +3,11 @@
 use crate::{CompileOptions, Compiled, Symbol, TEXT_SIZE};
 use ev3_bytecode::opcodes::enum_value;
 use ev3_bytecode::{op, sub, Code, Image, Label, Object, ObjectKind, Operand};
+use ev3_glyphs::LINE_HEIGHT;
+use ev3_ir::text::{has_glyph_chars, text_parts, text_plan, TextPart, TextPlan};
 use ev3_ir::visit::walk_stmts;
 use ev3_ir::*;
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use Operand::{Float, Int, Str};
@@ -44,6 +47,34 @@ impl Globals {
     }
 }
 
+/// Objects the compiler adds for text the brick fonts cannot show (see `ev3_ir::text`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Extra {
+    /// `GLYPH(fg, bg, x, y)`: draws one character; `'\0'` = the box for a missing glyph.
+    /// The second field is the scale (1, or 2 with the large font).
+    Glyph(char, u8),
+    /// `TEXT(fg, bg, font, dy, x, y, text)`: draws a text held in a variable (scale 1 or 2).
+    TextRoutine(u8),
+}
+
+/// Brick-font text in a line that also has glyphs is moved down by this many pixels, per font
+/// (0 normal, 1 bold, 2 large), so the letters sit in the middle of the 11 (22) pixel glyphs.
+const ASCII_DY: [i32; 3] = [1, 1, 3];
+
+/// Glyph scale that goes with a brick font.
+fn glyph_scale(font: u8) -> u8 {
+    if font == 2 {
+        2
+    } else {
+        1
+    }
+}
+
+/// Character width of a brick font.
+fn cell_width(scale: u8) -> i32 {
+    8 * scale as i32
+}
+
 struct Ctx<'a> {
     prog: &'a Program,
     vars: HashMap<String, (Type, u32)>,
@@ -52,6 +83,26 @@ struct Ctx<'a> {
     funcs: HashMap<String, (u32, Vec<Type>)>,
     draws: HashMap<String, bool>,
     opts: &'a CompileOptions,
+    plan: TextPlan,
+    /// Added objects in creation order; their ids follow the user blocks.
+    extras: RefCell<Vec<Extra>>,
+    first_extra: u32,
+}
+
+impl Ctx<'_> {
+    /// Object id of an added object (created on first use).
+    fn extra(&self, e: Extra) -> u32 {
+        let mut v = self.extras.borrow_mut();
+        let i = v.iter().position(|x| *x == e).unwrap_or_else(|| {
+            v.push(e);
+            v.len() - 1
+        });
+        self.first_extra + i as u32
+    }
+
+    fn glyph(&self, c: char, scale: u8) -> u32 {
+        self.extra(Extra::Glyph(if ev3_glyphs::has_glyph(c) { c } else { '\0' }, scale))
+    }
 }
 
 struct LoopCx {
@@ -948,11 +999,24 @@ impl<'a, 'b> Fx<'a, 'b> {
             }
             ScreenCmd::Clear => self.e(op::UI_DRAW, &[d(sub::ui_draw::CLEAN)]),
             ScreenCmd::Text { value, x, y, font, invert } => {
-                let t = self.text(value);
-                let x = self.i16_of(x);
-                let y = self.i16_of(y);
-                self.e(op::UI_DRAW, &[d(sub::ui_draw::SELECT_FONT), Int(*font as i32)]);
-                self.e(op::UI_DRAW, &[d(sub::ui_draw::TEXT), Self::color(*invert), x, y, t]);
+                let parts = text_parts(value, &self.scope());
+                if self.cx.plan.at_run_time(&parts) {
+                    // a text variable that may hold Chinese: the text routine reads it on the brick
+                    let t = self.text(value);
+                    let x = self.i16_of(x);
+                    let y = self.i16_of(y);
+                    let obj = self.cx.extra(Extra::TextRoutine(glyph_scale(*font)));
+                    let (fg, bg) = (Self::color(*invert), Self::color(!*invert));
+                    self.e(op::CALL, &[Int(obj as i32), Int(7), fg, bg, Int(*font as i32), Int(ASCII_DY[*font as usize]), x, y, t]);
+                } else if has_glyph_chars(&parts) {
+                    self.text_pieces(&parts, x, y, *font, *invert);
+                } else {
+                    let t = self.text(value);
+                    let x = self.i16_of(x);
+                    let y = self.i16_of(y);
+                    self.e(op::UI_DRAW, &[d(sub::ui_draw::SELECT_FONT), Int(*font as i32)]);
+                    self.e(op::UI_DRAW, &[d(sub::ui_draw::TEXT), Self::color(*invert), x, y, t]);
+                }
             }
             ScreenCmd::Line { x1, y1, x2, y2, invert } => {
                 let a = self.i16_of(x1);
@@ -985,6 +1049,79 @@ impl<'a, 'b> Fx<'a, 'b> {
         self.dirty = true;
     }
 
+    /// `base + off` as a DATA16 operand.
+    fn add16(&mut self, base: &Operand, off: i32) -> Operand {
+        if off == 0 {
+            return base.clone();
+        }
+        if let Int(v) = base {
+            return Int(v + off);
+        }
+        let d = self.tmp16();
+        self.e(op::ADD16, &[base.clone(), Int(off), d.clone()]);
+        d
+    }
+
+    /// A text with characters the brick fonts do not have, laid out here: ASCII runs are drawn
+    /// with the brick font, every other character by its glyph object, changing pieces (numbers)
+    /// where the pieces before them end. Every piece gets a background of the line's height, as
+    /// the firmware's text cells have one.
+    fn text_pieces(&mut self, parts: &[TextPart], x: &Expr, y: &Expr, font: u8, invert: bool) {
+        let d = |s: u8| Int(s as i32);
+        let scale = glyph_scale(font);
+        let cw = cell_width(scale);
+        let line_h = LINE_HEIGHT * scale as i32;
+        let (fg, bg) = (Self::color(invert), Self::color(!invert));
+        let x0 = self.i16_of(x);
+        let y0 = self.i16_of(y);
+        let ya = self.add16(&y0, ASCII_DY[font as usize]);
+        // the next piece is drawn at base + off
+        let mut base = x0;
+        let mut off = 0;
+        for (k, part) in parts.iter().enumerate() {
+            match part {
+                TextPart::Fixed(s, _) => {
+                    let mut rest = *s;
+                    while !rest.is_empty() {
+                        let n = rest.find(|c: char| !c.is_ascii()).unwrap_or(rest.len());
+                        if n > 0 {
+                            let xa = self.add16(&base, off);
+                            let w = n as i32 * cw;
+                            self.e(op::UI_DRAW, &[d(sub::ui_draw::FILLRECT), bg.clone(), xa.clone(), y0.clone(), Int(w), Int(line_h)]);
+                            self.e(op::UI_DRAW, &[d(sub::ui_draw::SELECT_FONT), Int(font as i32)]);
+                            self.e(op::UI_DRAW, &[d(sub::ui_draw::TEXT), fg.clone(), xa, ya.clone(), Str(rest[..n].to_string())]);
+                            off += w;
+                            rest = &rest[n..];
+                        }
+                        if let Some(c) = rest.chars().next() {
+                            let xa = self.add16(&base, off);
+                            let obj = self.cx.glyph(c, scale);
+                            self.e(op::CALL, &[Int(obj as i32), Int(4), fg.clone(), bg.clone(), xa, y0.clone()]);
+                            off += ev3_glyphs::glyph_or_box(c).advance as i32 * scale as i32;
+                            rest = &rest[c.len_utf8()..];
+                        }
+                    }
+                }
+                TextPart::Changing(e, _) => {
+                    let t = self.text(e);
+                    let xa = self.add16(&base, off);
+                    let w = self.tmp16();
+                    self.e(op::STRINGS, &[Int(sub::string::GET_SIZE as i32), t.clone(), w.clone()]);
+                    self.e(op::MUL16, &[w.clone(), Int(cw), w.clone()]);
+                    self.e(op::UI_DRAW, &[d(sub::ui_draw::FILLRECT), bg.clone(), xa.clone(), y0.clone(), w.clone(), Int(line_h)]);
+                    self.e(op::UI_DRAW, &[d(sub::ui_draw::SELECT_FONT), Int(font as i32)]);
+                    self.e(op::UI_DRAW, &[d(sub::ui_draw::TEXT), fg.clone(), xa.clone(), ya.clone(), t]);
+                    if k + 1 < parts.len() {
+                        let next = self.tmp16();
+                        self.e(op::ADD16, &[xa, w, next.clone()]);
+                        base = next;
+                        off = 0;
+                    }
+                }
+            }
+        }
+    }
+
     fn finish(mut self, name: &str, kind: ObjectKind, is_sub: bool) -> Result<Object, String> {
         self.sync();
         if is_sub {
@@ -1007,6 +1144,199 @@ pub fn tank_turn(first: f64, second: f64) -> (f64, f64) {
     } else {
         (second, 100.0 * first / second - 100.0)
     }
+}
+
+/// `GLYPH(fg, bg, x, y)`: background cell, then the glyph as filled rectangles.
+fn glyph_object(cx: &Ctx, c: char, scale: u8) -> Result<Object, String> {
+    let g = if c == '\0' { ev3_glyphs::missing_glyph() } else { ev3_glyphs::glyph_or_box(c) };
+    let s = scale as i32;
+    let d = |v: u8| Int(v as i32);
+    let mut fx = Fx::new(cx);
+    let fg = Operand::Local(fx.alloc(1));
+    let bg = Operand::Local(fx.alloc(1));
+    let x = Operand::Local(fx.alloc(2));
+    let y = Operand::Local(fx.alloc(2));
+    if g.advance > 0 {
+        fx.e(op::UI_DRAW, &[d(sub::ui_draw::FILLRECT), bg, x.clone(), y.clone(), Int(g.advance as i32 * s), Int(LINE_HEIGHT * s)]);
+    }
+    // x + column and y + row are computed once each
+    let mut xs: HashMap<i32, Operand> = HashMap::new();
+    let mut ys: HashMap<i32, Operand> = HashMap::new();
+    for r in g.rects() {
+        let xa = match xs.get(&r.x) {
+            Some(o) => o.clone(),
+            None => {
+                let o = fx.add16(&x, r.x * s);
+                xs.insert(r.x, o.clone());
+                o
+            }
+        };
+        let ya = match ys.get(&r.y) {
+            Some(o) => o.clone(),
+            None => {
+                let o = fx.add16(&y, r.y * s);
+                ys.insert(r.y, o.clone());
+                o
+            }
+        };
+        if r.w * s == 1 && r.h * s == 1 {
+            fx.e(op::UI_DRAW, &[d(sub::ui_draw::PIXEL), fg.clone(), xa, ya]);
+        } else {
+            fx.e(op::UI_DRAW, &[d(sub::ui_draw::FILLRECT), fg.clone(), xa, ya, Int(r.w * s), Int(r.h * s)]);
+        }
+    }
+    fx.finish(&format!("GLYPH_{:04X}_{scale}", c as u32), ObjectKind::SubCall { params: vec![0x80, 0x80, 0x81, 0x81] }, true)
+}
+
+/// `TEXT(fg, bg, font, dy, x, y, text)`: draws a text that is only known on the brick. A text
+/// that turns out to be all ASCII is drawn the plain way, exactly like in a program without
+/// glyphs. Otherwise the UTF-8 bytes are read one character at a time: ASCII goes to the brick
+/// font, everything else to the glyph of that character (all characters the program's texts
+/// contain are known here).
+fn text_routine(cx: &Ctx, scale: u8) -> Result<Object, String> {
+    let s = scale as i32;
+    let cw = cell_width(scale);
+    let line_h = LINE_HEIGHT * s;
+    let d = |v: u8| Int(v as i32);
+    let mut fx = Fx::new(cx);
+    let fg = Operand::Local(fx.alloc(1));
+    let bg = Operand::Local(fx.alloc(1));
+    let font = Operand::Local(fx.alloc(1));
+    let dy = Operand::Local(fx.alloc(1));
+    let x = Operand::Local(fx.alloc(2));
+    let y = Operand::Local(fx.alloc(2));
+    let text = Operand::Local(fx.alloc(TEXT_SIZE));
+    let (i, j, b, t8, f) = (fx.tmp8(), fx.tmp8(), fx.tmp8(), fx.tmp8(), fx.tmp8());
+    // one ASCII character as a text
+    let one = Operand::Local(fx.alloc(2));
+    let ya = fx.tmp16();
+    let (cp, t32) = (fx.tmp32(), fx.tmp32());
+    let (top, end, lead, below_e0, three, skip, draw, miss) =
+        (fx.label(), fx.label(), fx.label(), fx.label(), fx.label(), fx.label(), fx.label(), fx.label());
+    let jump = |fx: &mut Fx, l: Label| fx.e(op::JR, &[Operand::Label(l)]);
+    let jump_if = |fx: &mut Fx, f: &Operand, l: Label| fx.e(op::JR_TRUE, &[f.clone(), Operand::Label(l)]);
+    // next byte of the character at i + k; a text cut in the middle of a character ends here
+    let next_byte = |fx: &mut Fx, k: i32| {
+        fx.e(op::ADD8, &[i.clone(), Int(k), j.clone()]);
+        fx.e(op::READ8, &[text.clone(), j.clone(), b.clone()]);
+        fx.e(op::CP_EQ8, &[b.clone(), Int(0), f.clone()]);
+        fx.e(op::JR_TRUE, &[f.clone(), Operand::Label(end)]);
+        fx.e(op::AND8, &[b.clone(), Int(0x3F), t8.clone()]);
+        fx.e(op::MOVE8_32, &[t8.clone(), t32.clone()]);
+    };
+    // ---- any character outside ASCII? (bytes are signed: 0x80.. is negative)
+    let (scan, mixed) = (fx.label(), fx.label());
+    fx.e(op::MOVE8_8, &[Int(0), i.clone()]);
+    fx.place(scan);
+    fx.e(op::READ8, &[text.clone(), i.clone(), b.clone()]);
+    fx.e(op::CP_LT8, &[b.clone(), Int(0), f.clone()]);
+    jump_if(&mut fx, &f, mixed);
+    fx.e(op::ADD8, &[i.clone(), Int(1), i.clone()]);
+    fx.e(op::CP_EQ8, &[b.clone(), Int(0), f.clone()]);
+    fx.e(op::JR_FALSE, &[f.clone(), Operand::Label(scan)]);
+    fx.e(op::UI_DRAW, &[d(sub::ui_draw::SELECT_FONT), font.clone()]);
+    fx.e(op::UI_DRAW, &[d(sub::ui_draw::TEXT), fg.clone(), x.clone(), y.clone(), text.clone()]);
+    jump(&mut fx, end);
+    // ---- a line with glyphs
+    fx.place(mixed);
+    fx.e(op::MOVE8_16, &[dy, ya.clone()]);
+    fx.e(op::ADD16, &[y.clone(), ya.clone(), ya.clone()]);
+    fx.e(op::MOVE8_8, &[Int(0), i.clone()]);
+    fx.e(op::WRITE8, &[Int(0), Int(1), one.clone()]);
+    fx.place(top);
+    fx.e(op::READ8, &[text.clone(), i.clone(), b.clone()]);
+    fx.e(op::CP_EQ8, &[b.clone(), Int(0), f.clone()]);
+    jump_if(&mut fx, &f, end);
+    // bytes are signed: 0x80.. is negative
+    fx.e(op::CP_LT8, &[b.clone(), Int(0), f.clone()]);
+    jump_if(&mut fx, &f, lead);
+    // ---- ASCII
+    fx.e(op::WRITE8, &[b.clone(), Int(0), one.clone()]);
+    fx.e(op::UI_DRAW, &[d(sub::ui_draw::FILLRECT), bg.clone(), x.clone(), y.clone(), Int(cw), Int(line_h)]);
+    fx.e(op::UI_DRAW, &[d(sub::ui_draw::SELECT_FONT), font]);
+    fx.e(op::UI_DRAW, &[d(sub::ui_draw::TEXT), fg.clone(), x.clone(), ya, one]);
+    fx.e(op::ADD16, &[x.clone(), Int(cw), x.clone()]);
+    fx.e(op::ADD8, &[i.clone(), Int(1), i.clone()]);
+    jump(&mut fx, top);
+    // ---- first byte of a longer character: 0xC0..0xDF two bytes, 0xE0..0xEF three, 0xF0.. four
+    fx.place(lead);
+    fx.e(op::CP_LT8, &[b.clone(), Int(0xE0 - 256), f.clone()]);
+    jump_if(&mut fx, &f, below_e0);
+    fx.e(op::CP_LT8, &[b.clone(), Int(0xF0 - 256), f.clone()]);
+    jump_if(&mut fx, &f, three);
+    // four bytes: not in the glyph table. One box; its other bytes are skipped below.
+    fx.e(op::ADD8, &[i.clone(), Int(1), i.clone()]);
+    jump(&mut fx, miss);
+    fx.place(below_e0);
+    fx.e(op::CP_LT8, &[b.clone(), Int(0xC0 - 256), f.clone()]);
+    jump_if(&mut fx, &f, skip);
+    // two bytes: 110xxxxx 10xxxxxx
+    fx.e(op::AND8, &[b.clone(), Int(0x1F), t8.clone()]);
+    fx.e(op::MOVE8_32, &[t8.clone(), cp.clone()]);
+    fx.e(op::MUL32, &[cp.clone(), Int(64), cp.clone()]);
+    next_byte(&mut fx, 1);
+    fx.e(op::ADD32, &[cp.clone(), t32.clone(), cp.clone()]);
+    fx.e(op::ADD8, &[i.clone(), Int(2), i.clone()]);
+    jump(&mut fx, draw);
+    // three bytes: 1110xxxx 10xxxxxx 10xxxxxx
+    fx.place(three);
+    fx.e(op::AND8, &[b.clone(), Int(0x0F), t8.clone()]);
+    fx.e(op::MOVE8_32, &[t8.clone(), cp.clone()]);
+    fx.e(op::MUL32, &[cp.clone(), Int(4096), cp.clone()]);
+    next_byte(&mut fx, 1);
+    fx.e(op::MUL32, &[t32.clone(), Int(64), t32.clone()]);
+    fx.e(op::ADD32, &[cp.clone(), t32.clone(), cp.clone()]);
+    next_byte(&mut fx, 2);
+    fx.e(op::ADD32, &[cp.clone(), t32.clone(), cp.clone()]);
+    fx.e(op::ADD8, &[i.clone(), Int(3), i.clone()]);
+    jump(&mut fx, draw);
+    // a byte from the middle of a character
+    fx.place(skip);
+    fx.e(op::ADD8, &[i.clone(), Int(1), i.clone()]);
+    jump(&mut fx, top);
+    // ---- cp = the character: find its glyph (binary search over the characters in use)
+    fx.place(draw);
+    let items: Vec<(i32, u32, i32)> = cx
+        .plan
+        .drawn_at_run_time
+        .iter()
+        .filter(|c| ev3_glyphs::has_glyph(**c))
+        .map(|c| (*c as i32, cx.glyph(*c, scale), ev3_glyphs::glyph_or_box(*c).advance as i32 * s))
+        .collect();
+    let call = |fx: &mut Fx, obj: u32, adv: i32| {
+        fx.e(op::CALL, &[Int(obj as i32), Int(4), fg.clone(), bg.clone(), x.clone(), y.clone()]);
+        fx.e(op::ADD16, &[x.clone(), Int(adv), x.clone()]);
+        fx.e(op::JR, &[Operand::Label(top)]);
+    };
+    fn search(fx: &mut Fx, items: &[(i32, u32, i32)], cp: &Operand, f: &Operand, miss: Label, call: &dyn Fn(&mut Fx, u32, i32)) {
+        if items.len() <= 2 {
+            for (code, obj, adv) in items {
+                let next = fx.label();
+                fx.e(op::CP_EQ32, &[cp.clone(), Int(*code), f.clone()]);
+                fx.e(op::JR_FALSE, &[f.clone(), Operand::Label(next)]);
+                call(fx, *obj, *adv);
+                fx.place(next);
+            }
+            fx.e(op::JR, &[Operand::Label(miss)]);
+        } else {
+            let mid = items.len() / 2;
+            let low = fx.label();
+            fx.e(op::CP_LT32, &[cp.clone(), Int(items[mid].0), f.clone()]);
+            fx.e(op::JR_TRUE, &[f.clone(), Operand::Label(low)]);
+            search(fx, &items[mid..], cp, f, miss, call);
+            fx.place(low);
+            search(fx, &items[..mid], cp, f, miss, call);
+        }
+    }
+    search(&mut fx, &items, &cp, &f, miss, &call);
+    fx.place(miss);
+    call(&mut fx, cx.glyph('\0', scale), ev3_glyphs::FULL_WIDTH * s);
+    fx.place(end);
+    fx.finish(
+        &format!("TEXT_{scale}"),
+        ObjectKind::SubCall { params: vec![0x80, 0x80, 0x80, 0x80, 0x81, 0x81, 0x84, TEXT_SIZE as u8] },
+        true,
+    )
 }
 
 fn draws_directly(body: &[Stmt]) -> bool {
@@ -1081,7 +1411,8 @@ pub fn generate(p: &Program, opts: &CompileOptions) -> Result<Compiled, String> 
             break;
         }
     }
-    let cx = Ctx { prog: p, vars, timers, funcs, draws, opts };
+    let first_extra = n_threads + 1 + p.functions.len() as u32;
+    let cx = Ctx { prog: p, vars, timers, funcs, draws, opts, plan: text_plan(p), extras: RefCell::new(vec![]), first_extra };
     let mut objects = vec![];
     // main
     {
@@ -1139,6 +1470,16 @@ pub fn generate(p: &Program, opts: &CompileOptions) -> Result<Compiled, String> 
         // user blocks do not update at their end (the caller becomes dirty instead)
         fx.dirty = false;
         objects.push(fx.finish(&f.name, ObjectKind::SubCall { params: types }, true)?);
+    }
+    // glyphs and text routines asked for above (a text routine asks for more glyphs)
+    let mut i = 0;
+    loop {
+        let Some(e) = cx.extras.borrow().get(i).copied() else { break };
+        objects.push(match e {
+            Extra::Glyph(c, scale) => glyph_object(&cx, c, scale)?,
+            Extra::TextRoutine(scale) => text_routine(&cx, scale)?,
+        });
+        i += 1;
     }
     let image = Image::new(g.next, objects);
     let bytes = image.to_bytes();

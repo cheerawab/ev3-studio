@@ -706,11 +706,11 @@ def rig(p):
         if p_popv[p] > 0:
             screen.text("+" + p_popv[p], 6 + 140 * p, 11 + 8 * p_pop[p], font=1)
         elif p_popv[p] == 0:
-            screen.text("LOST", 4 + 138 * p, 11 + 8 * p_pop[p], font=1)
+            screen.text("跑了", 4 + 138 * p, 10 + 8 * p_pop[p])
         else:
-            screen.text("GULP", 4 + 138 * p, 11 + 8 * p_pop[p], font=1)
+            screen.text("被吃", 4 + 138 * p, 10 + 8 * p_pop[p])
     elif p_f[p] >= 0 and p_d[p] >= 66 and blink > 0:
-        screen.text("REEL!", 2 + 134 * p, 14, font=1)
+        screen.text("收線！", 2 + 138 * p, 12)
 
 # score bar: P1 score, seconds left, P2 score
 def hud():
@@ -841,11 +841,10 @@ forever:
         rig(0)
         rig(1)
         panel(9, 38, 160, 54)
-        screen.text("FISH DUEL", 18, 44, font=2)
-        screen.text("FISH DUEL", 17, 43, font=2)
-        screen.text("- DX -", 65, 62, font=1)
+        screen.text("釣魚對決", 41, 41, font=2)
+        screen.text("- DX -", 65, 67, font=1)
         if blink > 0:
-            screen.text("PRESS CENTER", 41, 76, font=1)
+            screen.text("按中鍵開始", 59, 78)
         screen.rect(0, 0, 178, 10, fill=True)
         screen.text("P1:B+1", 0, 1, font=1, invert=True)
         screen.text("P2:C+2", 128, 1, font=1, invert=True)
@@ -915,8 +914,8 @@ forever:
         set_led(qled)
         draw_game()
         if tleft > round_s - 0.8:
-            panel(57, 54, 64, 28)
-            screen.text("GO!", 65, 60, font=2)
+            panel(47, 52, 84, 30)
+            screen.text("開始！", 53, 55, font=2)
         wait 0.02
     # ------------------------------------------------------------ time is up
     motor.B.coast()
@@ -924,8 +923,8 @@ forever:
     set_led(0)
     sfx = 12
     draw_game()
-    panel(17, 54, 144, 28)
-    screen.text("TIME UP!", 25, 60, font=2)
+    panel(35, 52, 108, 30)
+    screen.text("時間到！", 41, 55, font=2)
     wait 1.8
     # ------------------------------------------------------------ result
     winner = 0
@@ -947,11 +946,11 @@ forever:
         boat()
         panel(15, 34, 148, 84)
         if winner == 0:
-            screen.text("DRAW!", 49, 39, font=2)
+            screen.text("平手！", 53, 37, font=2)
         elif winner == 1:
-            screen.text("P1 WINS!", 25, 39, font=2)
+            screen.text("P1 獲勝！", 29, 37, font=2)
         else:
-            screen.text("P2 WINS!", 25, 39, font=2)
+            screen.text("P2 獲勝！", 29, 37, font=2)
         if winner > 0:
             trophy(34, 58 + 14 * (winner - 1) - wag, 1)
         screen.text("P1", 56, 62, font=1)
@@ -962,9 +961,9 @@ forever:
         screen.text("x" + p_n[0], 128, 62)
         fish_s(118, 80, 1, wag)
         screen.text("x" + p_n[1], 128, 76)
-        screen.text("BEST " + best, 24, 92)
+        screen.text("最高 " + best, 24, 91)
         screen.text(floor(frames / round_s + 0.5) + " fps", 104, 92)
         if blink > 0:
-            screen.text("PRESS CENTER", 41, 105, font=1)
+            screen.text("按中鍵再玩", 59, 104)
         wait 0.02
     wait until not button.center

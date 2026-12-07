@@ -79,6 +79,27 @@ an error). `pass` is an empty statement. Canonical order: variables, `def`s, `th
 | `screen.pixel(x, y)` | one pixel; `invert=True` |
 | `screen.update()` | show now (normally automatic, see below) |
 
+**Chinese and other non-ASCII text.** The brick fonts only have the characters 0x20–0x7F. Every
+other character of a `screen.text` value is drawn by the compiler from a built-in table of 11×11
+pixel glyphs (`crates/ev3-glyphs`: about 9,000 Traditional Chinese characters, bopomofo, kana,
+full-width punctuation, accented letters):
+
+- a full-width character takes a 12 × 12 pixel cell (24 × 24 with `font=2`, the glyph doubled);
+  `x`, `y` is the top-left corner of the first cell. About 14 characters fit in a line and 10
+  lines on the screen;
+- letters and digits in the same text keep the chosen brick font and are moved down (1 pixel,
+  3 with `font=2`) so they sit in the middle of the line; every piece gets the line's background;
+- `"分數 " + n`: the number follows where the fixed text ends, later pieces follow the number;
+- text variables and text parameters may hold Chinese too (`var name = "玩家一"`). Such values
+  are drawn by a small routine on the brick that reads the text character by character; it knows
+  every non-ASCII character the program's texts contain. A text value holds 63 bytes = 21
+  Chinese characters (3 bytes each); text written directly in `screen.text` has no such limit;
+- a character without a glyph (emoji, rare characters) is drawn as a box and reported as a
+  warning (`check.no_glyph`);
+- a program without non-ASCII text compiles exactly as before; each used character adds roughly
+  150–250 bytes to the `.rbf`;
+- EV3-G exports cannot show these characters (warning `ev3g.text_glyphs`).
+
 **Display rule.** The brick shows a new picture at most 10 times per second. The compiler shows
 the screen once per *step*: at the end of every loop round, before every wait (time, condition,
 motor `on_for_*`, `sound.tone`), and at the end of a thread – only if something was drawn. It never

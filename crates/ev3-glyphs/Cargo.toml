@@ -1,0 +1,10 @@
+[package]
+name = "ev3-glyphs"
+description = "Pixel glyphs for text the EV3 brick's own fonts cannot show (Chinese, kana, symbols)"
+version.workspace = true
+edition.workspace = true
+# The code is MIT like the rest of EV3 Studio; assets/glyphs.bin is derived from the Cubic 11
+# font and stays under the SIL Open Font License 1.1 (assets/OFL.txt, assets/README.md).
+license = "MIT AND OFL-1.1"
+
+[dependencies]

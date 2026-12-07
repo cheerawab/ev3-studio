@@ -68,6 +68,7 @@ pub static MESSAGES: &[(&str, &str, &str)] = &[
     ("check.text_op", "文字只能用 + 連接，或用 == / != 比較", "Text can only be joined with + or compared with == / !="),
     ("check.motor_kind_conflict", "埠 {port} 同時被當成大型馬達和中型馬達使用", "Port {port} is used both as a large and as a medium motor"),
     ("check.text_too_long", "文字太長（最多 {max} 個位元組；中文字一個佔 3 個位元組）", "Text is too long (max {max} bytes)"),
+    ("check.no_glyph", "「{chars}」沒有字型，螢幕上會畫成方框", "No glyph for '{chars}': the screen shows a box instead"),
     ("check.unsupported", "這個 EV3-G 積木（{target}）無法在 EV3 Studio 執行，只會在匯出時保留", "This EV3-G block ({target}) cannot run in EV3 Studio; it is only kept for export"),
     // what-names
     ("what.condition", "條件", "The condition"),
