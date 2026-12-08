@@ -1,0 +1,365 @@
+# Test program for the replay recorder with other inputs than Fish Duel DX: distance, a motor
+# turned by hand, a brick button, a touch sensor and reflected light. 12 seconds are recorded;
+# `score` depends on every input and on the random numbers. Made by tools/fish_duel_dx/replay.py,
+# used by crates/ev3s/tests/replay_recorder.rs.
+var score = 0
+var r = 0
+var done = 0
+# ---- replay recorder (tools/fish_duel_dx/replay.py; the blocks rnd() ... rp_pack() below)
+# ticks of 0.1 s since rp_start(), and the clock that drives them
+var tk = 0
+var tk_off = 0
+var tk_lag = 0
+var tk_draw = 1
+var tk_skip = 0
+var rnd_x = 1
+# 0 = the players play and are recorded, 1 = the moves come from rp_log
+var rp_mode = 0
+# number of this program (build.py sets it), seed of the round, ticks recorded
+var rp_prog = 0
+var rp_seed = 0
+var rp_n = 0
+var rp_check = 0
+var rp_pages = 0
+var rp_page = 0
+var rp_show = 0
+# the moves of a replay: 5 numbers per tick, in the order of the channels:
+#   0: value ultrasonic(4).cm, 2 per step
+#   1: reel motor.A.degrees, 5 per step
+#   2: switch button.up
+#   3: switch touch(3).pressed
+#   4: value color(1).reflected, 1 per step
+var rp_log = []
+# per channel: this tick's steps (or 0 / 1), position in steps, reading at position 0,
+# switch seen pressed since the last tick, kind (0 = steps, 1 = switch)
+var rp_v = [0, 0, 0, 0, 0]
+var rp_x = [0, 0, 0, 0, 0]
+var rp_o = [0, 0, 0, 0, 0]
+var rp_l = [0, 0, 0, 0, 0]
+var rp_kind = [0, 0, 1, 1, 0]
+var rp_p2 = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]
+# per stream (one per channel, then all together): bits not yet written, their number,
+# numbers written
+var rp_acc = [0, 0, 0, 0, 0, 0]
+var rp_nb = [0, 0, 0, 0, 0, 0]
+var rp_len = [0, 0, 0, 0, 0, 0]
+# per channel: last value, ticks without change, sum and number of the last changes
+var rp_prev = [0, 0, 0, 0, 0]
+var rp_run = [0, 0, 0, 0, 0]
+var rp_a = [0, 0, 0, 0, 0]
+var rp_cn = [0, 0, 0, 0, 0]
+var rp_s0 = []
+var rp_s1 = []
+var rp_s2 = []
+var rp_s3 = []
+var rp_s4 = []
+var rp_w = []
+var zi = 0
+var zw = 0
+var zq = 0
+var zb = 0
+var zk = 0
+var ze = 0
+var zc = 0
+var zn = 0
+
+# ==== full replay: the moves of a round, written down while it is played ====================
+# From rp_start() to rp_finish() the program runs in steps of 0.1 s (tick()). It takes its
+# random numbers from rp_seed (rnd()) and reads its inputs once per step (rp_sample()). So the
+# seed and the moves are enough to play the same round again: with rp_mode = 1 the program
+# takes the moves from rp_log instead of the inputs. The replay web page does that with this
+# very program in a simulator.
+#
+# Which inputs are recorded (the channels) is said in tools/fish_duel_dx/build.py; the blocks
+# that depend on it are made by replay.py. Every channel is a stream of bits (10 bits per
+# number in rp_s0, rp_s1 ...):
+#   steps (a reel, a reading)  At rest: number of resting ticks (Exp-Golomb code of order 2),
+#                    then the step that ends the rest (zigzag, order 0). Moving: the change of
+#                    the step against the last tick, zigzag, as a Rice code whose size follows
+#                    the recent changes; 12 ones + 8 bits for the rare big ones.
+#   switch           number of ticks until the next change (Exp-Golomb code of order 2)
+# rp_pack() puts a header and the streams into rp_w. Header: format 2 (4 bits), program number
+# (16), seed (16), ticks (12), check value (10), number of channels (4), then per channel its
+# kind (2 bits: 0 steps, 1 switch) and the length of its stream (10); padded to whole numbers.
+# A big QR code (version 10, tools/fish_duel_dx/qr10.py) carries 167 numbers: seed % 1024,
+# page * 32 + pages - 1, and 165 numbers of rp_w.
+# own random numbers (the same on the brick and in the replay): r = lo..hi
+def rnd(lo, hi):
+    rnd_x = (rnd_x * 75 + 74) % 65537
+    r = lo + floor(rnd_x * (hi - lo + 1) / 65537)
+
+# number w is added to stream c (5 = rp_w)
+def rp_out(c, w):
+    zi = rp_len[c]
+    rp_len[c] = zi + 1
+    if c == 0:
+        if zi < len(rp_s0):
+            rp_s0[zi] = w
+        else:
+            rp_s0.append(w)
+    elif c == 1:
+        if zi < len(rp_s1):
+            rp_s1[zi] = w
+        else:
+            rp_s1.append(w)
+    elif c == 2:
+        if zi < len(rp_s2):
+            rp_s2[zi] = w
+        else:
+            rp_s2.append(w)
+    elif c == 3:
+        if zi < len(rp_s3):
+            rp_s3[zi] = w
+        else:
+            rp_s3.append(w)
+    elif c == 4:
+        if zi < len(rp_s4):
+            rp_s4[zi] = w
+        else:
+            rp_s4.append(w)
+    elif zi < len(rp_w):
+        rp_w[zi] = w
+    else:
+        rp_w.append(w)
+
+# the n lowest bits of v (n up to 13) are added to stream c, first bit first
+def rp_bits(c, v, n):
+    rp_acc[c] = rp_acc[c] * rp_p2[n] + v
+    rp_nb[c] = rp_nb[c] + n
+    while rp_nb[c] >= 10:
+        rp_nb[c] = rp_nb[c] - 10
+        zw = floor(rp_acc[c] / rp_p2[rp_nb[c]])
+        rp_acc[c] = rp_acc[c] - zw * rp_p2[rp_nb[c]]
+        rp_out(c, zw)
+
+# Exp-Golomb code of order k for n = 0, 1, 2 ...
+def rp_eg(c, n, k):
+    zq = floor(n / rp_p2[k]) + 1
+    zb = 0
+    while rp_p2[zb + 1] <= zq:
+        zb = zb + 1
+    rp_bits(c, 0, zb)
+    rp_bits(c, zq, zb + 1)
+    if k > 0:
+        rp_bits(c, n - (zq - 1) * rp_p2[k], k)
+
+# one tick of a channel that counts steps: v = steps since the last tick
+def rp_value(c, v):
+    if rp_prev[c] == 0:
+        if v == 0:
+            rp_run[c] = rp_run[c] + 1
+        else:
+            rp_eg(c, rp_run[c], 2)
+            rp_run[c] = 0
+            if v > 0:
+                rp_eg(c, 2 * v - 2, 0)
+            else:
+                rp_eg(c, -2 * v - 1, 0)
+    else:
+        ze = v - rp_prev[c]
+        if ze > 0:
+            ze = 2 * ze - 1
+        else:
+            ze = -2 * ze
+        zk = 0
+        while rp_cn[c] * rp_p2[zk] < rp_a[c]:
+            zk = zk + 1
+        zq = floor(ze / rp_p2[zk])
+        if zq < 12:
+            rp_bits(c, rp_p2[zq + 1] - 2, zq + 1)
+            if zk > 0:
+                rp_bits(c, ze - zq * rp_p2[zk], zk)
+        else:
+            rp_bits(c, 4095, 12)
+            rp_bits(c, ze, 8)
+        rp_a[c] = rp_a[c] + ze
+        rp_cn[c] = rp_cn[c] + 1
+        if rp_cn[c] >= 16:
+            rp_a[c] = floor(rp_a[c] / 2)
+            rp_cn[c] = 8
+    rp_prev[c] = v
+
+# one tick of a switch: s = 0 or 1
+def rp_switch(c, s):
+    if s == rp_prev[c]:
+        rp_run[c] = rp_run[c] + 1
+    else:
+        rp_eg(c, rp_run[c], 2)
+        rp_run[c] = 0
+        rp_prev[c] = s
+
+# a new recording
+def rp_start():
+    zc = 0
+    repeat 6:
+        rp_acc[zc] = 0
+        rp_nb[zc] = 0
+        rp_len[zc] = 0
+        zc = zc + 1
+    zc = 0
+    repeat 5:
+        rp_prev[zc] = 0
+        rp_run[zc] = 0
+        rp_a[zc] = 4
+        rp_cn[zc] = 1
+        rp_v[zc] = 0
+        rp_x[zc] = 0
+        rp_o[zc] = 0
+        zc = zc + 1
+    # only the turning from now on counts
+    rp_resync()
+    rp_n = 0
+    rp_pages = 0
+    tk = 0
+    tk_off = 0
+    tk_skip = 0
+    timer(1).reset()
+
+# waits for the next tick (timer 1 is the clock); a short press of a switch in between is
+# not lost
+def tick():
+    tk = tk + 1
+    rp_l[2] = 0
+    rp_l[3] = 0
+    while timer(1) < tk * 0.1 + tk_off:
+        if rp_mode == 0:
+            if button.up:
+                rp_l[2] = 1
+            if touch(3).pressed:
+                rp_l[3] = 1
+        wait 0.004
+    # a brick that cannot keep up shows every second picture; far behind, the clock gives way
+    tk_lag = timer(1) - tk * 0.1 - tk_off
+    if tk_lag > 0.3:
+        tk_off = tk_off + tk_lag
+    tk_draw = 1
+    if rp_mode == 0 and tk_lag > 0.05 and tk_skip == 0:
+        tk_draw = 0
+    tk_skip = 1 - tk_draw
+
+# the moves of this tick: rp_v (steps or 0 / 1 per channel), rp_x (positions)
+def rp_sample():
+    if rp_mode == 0:
+        zc = floor(ultrasonic(4).cm / 2) - rp_o[0]
+        rp_v[0] = min(max(zc - rp_x[0], -60), 60)
+        rp_value(0, rp_v[0])
+        zc = floor(motor.A.degrees / 5) - rp_o[1]
+        rp_v[1] = min(max(zc - rp_x[1], -60), 60)
+        rp_value(1, rp_v[1])
+        if button.up:
+            rp_l[2] = 1
+        rp_v[2] = rp_l[2]
+        rp_switch(2, rp_v[2])
+        if touch(3).pressed:
+            rp_l[3] = 1
+        rp_v[3] = rp_l[3]
+        rp_switch(3, rp_v[3])
+        zc = floor(color(1).reflected / 1) - rp_o[4]
+        rp_v[4] = min(max(zc - rp_x[4], -60), 60)
+        rp_value(4, rp_v[4])
+    else:
+        zc = 0
+        repeat 5:
+            rp_v[zc] = rp_log[rp_n * 5 + zc]
+            zc = zc + 1
+    rp_x[0] = rp_x[0] + rp_v[0]
+    rp_x[1] = rp_x[1] + rp_v[1]
+    rp_x[4] = rp_x[4] + rp_v[4]
+    rp_n = rp_n + 1
+
+# after a pause: the clock goes on from here, and what was turned meanwhile does not count
+def rp_resync():
+    rp_o[1] = floor(motor.A.degrees / 5) - rp_x[1]
+    tk_off = timer(1) - tk * 0.1
+
+# end of the round: the streams are closed. check = a number that says how the round ended
+# (from the scores, for example): the replay must come to the same one. Any number will
+# do; its whole part without the sign is used.
+def rp_finish(check):
+    rp_check = floor(abs(check)) % 1024
+    if rp_mode == 0:
+        zc = 0
+        repeat 5:
+            if rp_run[zc] > 0:
+                rp_eg(zc, rp_run[zc], 2)
+            if rp_nb[zc] > 0:
+                rp_bits(zc, 0, 10 - rp_nb[zc])
+            zc = zc + 1
+
+# header and streams -> rp_w, rp_pages
+def rp_pack():
+    rp_acc[5] = 0
+    rp_nb[5] = 0
+    rp_len[5] = 0
+    rp_bits(5, 2, 4)
+    rp_bits(5, floor(rp_prog / 256), 8)
+    rp_bits(5, rp_prog % 256, 8)
+    rp_bits(5, floor(rp_seed / 256), 8)
+    rp_bits(5, rp_seed % 256, 8)
+    rp_bits(5, rp_n, 12)
+    rp_bits(5, rp_check, 10)
+    rp_bits(5, 5, 4)
+    rp_bits(5, rp_kind[0], 2)
+    rp_bits(5, rp_len[0], 10)
+    rp_bits(5, rp_kind[1], 2)
+    rp_bits(5, rp_len[1], 10)
+    rp_bits(5, rp_kind[2], 2)
+    rp_bits(5, rp_len[2], 10)
+    rp_bits(5, rp_kind[3], 2)
+    rp_bits(5, rp_len[3], 10)
+    rp_bits(5, rp_kind[4], 2)
+    rp_bits(5, rp_len[4], 10)
+    rp_bits(5, 0, 8)
+    zc = 0
+    zn = rp_len[0]
+    repeat zn:
+        rp_out(5, rp_s0[zc])
+        zc = zc + 1
+    zc = 0
+    zn = rp_len[1]
+    repeat zn:
+        rp_out(5, rp_s1[zc])
+        zc = zc + 1
+    zc = 0
+    zn = rp_len[2]
+    repeat zn:
+        rp_out(5, rp_s2[zc])
+        zc = zc + 1
+    zc = 0
+    zn = rp_len[3]
+    repeat zn:
+        rp_out(5, rp_s3[zc])
+        zc = zc + 1
+    zc = 0
+    zn = rp_len[4]
+    repeat zn:
+        rp_out(5, rp_s4[zc])
+        zc = zc + 1
+    rp_pages = floor((rp_len[5] + 164) / 165)
+
+# LEFT and RIGHT held down at the start: this is a replay
+wait 0.1
+if button.left and button.right:
+    rp_mode = 1
+if rp_mode == 0:
+    wait until button.center
+    rp_seed = floor(timer(2) * 997) % 65536
+else:
+    wait until len(rp_log) > 0
+rnd_x = rp_seed
+rp_start()
+repeat 120:
+    tick()
+    rp_sample()
+    rnd(0, 9)
+    score = (score * 3 + rp_x[0] + 2 * rp_x[1] + 5 * rp_v[2] + 7 * rp_v[3] + rp_x[4] + r) % 9973
+    if tk_draw == 1:
+        screen.clear()
+        screen.text(score, 10, 10, font=2)
+        screen.rect(20, 60, 10 + abs(rp_x[0]) % 100, 8, fill=True)
+        screen.circle(89 + rp_x[1] % 60, 100, 4 + 6 * rp_v[3])
+rp_finish(score)
+rp_pack()
+done = 1
+forever:
+    wait 1

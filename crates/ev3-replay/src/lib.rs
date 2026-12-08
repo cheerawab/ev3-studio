@@ -5,7 +5,8 @@
 //! ten times per second, the brick light and every tone with its time.
 //!
 //! The program must have these number globals (their byte offsets are passed in): `rp_log`
-//! (array), `rp_seed`, `rp_mode`, `rp_n` (ticks done) and `rp_check`.
+//! (array), `rp_seed`, `rp_mode`, `rp_n` (ticks done) and `rp_check`. Which inputs it records
+//! (motors, sensors, buttons; any number of channels) is up to the program.
 
 use ev3_vm::{BrickButton, RunState, SoundEventKind, Vm, VmConfig};
 use wasm_bindgen::prelude::*;
@@ -96,14 +97,16 @@ impl Film {
     }
 }
 
-/// Runs `rbf` with the recorded `moves` (four numbers per tick) and `seed`. `tail` = seconds of
-/// film after the round (result screen).
+/// Runs `rbf` with the recorded `moves` (`channels` numbers per tick) and `seed`. `tail` =
+/// seconds of film after the round (result screen). Which inputs the channels are is the
+/// program's business: it reads none of them during a replay.
 #[wasm_bindgen]
-pub fn replay(rbf: &[u8], at: &Offsets, moves: &[f32], seed: u32, tail: f64) -> Result<Film, String> {
-    let ticks = (moves.len() / 4) as u32;
+pub fn replay(rbf: &[u8], at: &Offsets, moves: &[f32], channels: u32, seed: u32, tail: f64) -> Result<Film, String> {
+    if channels == 0 || !moves.len().is_multiple_of(channels as usize) {
+        return Err("the recording is not complete".into());
+    }
+    let ticks = (moves.len() / channels as usize) as u32;
     let mut vm = Vm::new(rbf, VmConfig::default()).map_err(|e| e.to_string())?;
-    vm.set_touch(1, false);
-    vm.set_touch(2, false);
     let run = |vm: &mut Vm, t: f64| match vm.run_until(t) {
         RunState::Error(e) => Err(format!("the program stopped: {e}")),
         _ => Ok(()),

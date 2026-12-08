@@ -1,55 +1,30 @@
 # ==== full replay: the moves of a round, written down while it is played ====================
-# From the countdown to the end the round runs in steps of 0.1 s (tick()). It takes its random
-# numbers from rp_seed (rnd()) and reads the reels and touch sensors once per step
-# (rp_sample()). So the seed and the moves are enough to play the same round again: with
-# rp_mode = 1 the program takes the moves from rp_log instead of the sensors. The replay web
-# page does that with this very program in a simulator.
+# From rp_start() to rp_finish() the program runs in steps of 0.1 s (tick()). It takes its
+# random numbers from rp_seed (rnd()) and reads its inputs once per step (rp_sample()). So the
+# seed and the moves are enough to play the same round again: with rp_mode = 1 the program
+# takes the moves from rp_log instead of the inputs. The replay web page does that with this
+# very program in a simulator.
 #
-# What is written down, as four streams of bits (10 bits per number in rp_s0..rp_s3):
-#   reel B, reel C   steps of 3 degrees per tick. At rest: number of resting ticks (Exp-Golomb
-#                    code of order 2), then the step that ends the rest (zigzag, order 0).
-#                    Moving: the change of the step against the last tick, zigzag, as a Rice
-#                    code whose size follows the recent changes; 12 ones + 8 bits for the rare
-#                    big ones.
-#   touch 1, 2       number of ticks until the next change (Exp-Golomb code of order 2)
-# rp_pack() puts a header (format 1, program number, seed, ticks, check value, stream lengths)
-# and the streams into rp_w. A big QR code (version 10, tools/fish_duel_dx/qr10.py) carries
-# 167 numbers: seed % 1024, page * 32 + pages - 1, and 165 numbers of rp_w.
+# Which inputs are recorded (the channels) is said in tools/fish_duel_dx/build.py; the blocks
+# that depend on it are made by replay.py. Every channel is a stream of bits (10 bits per
+# number in rp_s0, rp_s1 ...):
+#   steps (a reel, a reading)  At rest: number of resting ticks (Exp-Golomb code of order 2),
+#                    then the step that ends the rest (zigzag, order 0). Moving: the change of
+#                    the step against the last tick, zigzag, as a Rice code whose size follows
+#                    the recent changes; 12 ones + 8 bits for the rare big ones.
+#   switch           number of ticks until the next change (Exp-Golomb code of order 2)
+# rp_pack() puts a header and the streams into rp_w. Header: format 2 (4 bits), program number
+# (16), seed (16), ticks (12), check value (10), number of channels (4), then per channel its
+# kind (2 bits: 0 steps, 1 switch) and the length of its stream (10); padded to whole numbers.
+# A big QR code (version 10, tools/fish_duel_dx/qr10.py) carries 167 numbers: seed % 1024,
+# page * 32 + pages - 1, and 165 numbers of rp_w.
 
 # own random numbers (the same on the brick and in the replay): r = lo..hi
 def rnd(lo, hi):
     rnd_x = (rnd_x * 75 + 74) % 65537
     r = lo + floor(rnd_x * (hi - lo + 1) / 65537)
 
-# number w is added to stream c (4 = rp_w)
-def rp_out(c, w):
-    zi = rp_len[c]
-    rp_len[c] = zi + 1
-    if c == 0:
-        if zi < len(rp_s0):
-            rp_s0[zi] = w
-        else:
-            rp_s0.append(w)
-    elif c == 1:
-        if zi < len(rp_s1):
-            rp_s1[zi] = w
-        else:
-            rp_s1.append(w)
-    elif c == 2:
-        if zi < len(rp_s2):
-            rp_s2[zi] = w
-        else:
-            rp_s2.append(w)
-    elif c == 3:
-        if zi < len(rp_s3):
-            rp_s3[zi] = w
-        else:
-            rp_s3.append(w)
-    else:
-        if zi < len(rp_w):
-            rp_w[zi] = w
-        else:
-            rp_w.append(w)
+#@RP_OUT
 
 # the n lowest bits of v (n up to 13) are added to stream c, first bit first
 def rp_bits(c, v, n):
@@ -72,8 +47,8 @@ def rp_eg(c, n, k):
     if k > 0:
         rp_bits(c, n - (zq - 1) * rp_p2[k], k)
 
-# one tick of a reel: v = steps turned
-def rp_motor(c, v):
+# one tick of a channel that counts steps: v = steps since the last tick
+def rp_value(c, v):
     if rp_prev[c] == 0:
         if v == 0:
             rp_run[c] = rp_run[c] + 1
@@ -108,7 +83,7 @@ def rp_motor(c, v):
             rp_cn[c] = 8
     rp_prev[c] = v
 
-# one tick of a touch sensor: s = 0 or 1
+# one tick of a switch: s = 0 or 1
 def rp_switch(c, s):
     if s == rp_prev[c]:
         rp_run[c] = rp_run[c] + 1
@@ -117,138 +92,7 @@ def rp_switch(c, s):
         rp_run[c] = 0
         rp_prev[c] = s
 
-# a new recording (the reels have just been set to 0 degrees)
-def rp_start():
-    zc = 0
-    repeat 5:
-        rp_acc[zc] = 0
-        rp_nb[zc] = 0
-        rp_len[zc] = 0
-        zc = zc + 1
-    zc = 0
-    repeat 4:
-        rp_prev[zc] = 0
-        rp_run[zc] = 0
-        zc = zc + 1
-    rp_a[0] = 4
-    rp_a[1] = 4
-    rp_cn[0] = 1
-    rp_cn[1] = 1
-    rp_q[0] = 0
-    rp_q[1] = 0
-    rp_n = 0
-    rp_pages = 0
-    tk = 0
-    tk_off = 0
-    tk_skip = 0
-
-# waits for the next tick; a short press of a touch sensor in between is not lost
-def tick():
-    tk = tk + 1
-    lt0 = 0
-    lt1 = 0
-    while timer(1) < tk * 0.1 + tk_off:
-        if touch(1).pressed:
-            lt0 = 1
-        if touch(2).pressed:
-            lt1 = 1
-        wait 0.004
-    if touch(1).pressed:
-        lt0 = 1
-    if touch(2).pressed:
-        lt1 = 1
-    # a brick that cannot keep up shows every second picture; far behind, the clock gives way
-    tk_lag = timer(1) - tk * 0.1 - tk_off
-    if tk_lag > 0.3:
-        tk_off = tk_off + tk_lag
-    tk_draw = 1
-    if rp_mode == 0 and tk_lag > 0.05 and tk_skip == 0:
-        tk_draw = 0
-    tk_skip = 1 - tk_draw
-
-# the moves of this tick: rp_v = steps of the reels, p_tch = touch sensors
-def rp_sample():
-    if rp_mode == 0:
-        zc = floor(motor.B.degrees / 3)
-        rp_v[0] = min(max(zc - rp_q[0], -60), 60)
-        rp_q[0] = rp_q[0] + rp_v[0]
-        zc = floor(motor.C.degrees / 3)
-        rp_v[1] = min(max(zc - rp_q[1], -60), 60)
-        rp_q[1] = rp_q[1] + rp_v[1]
-        p_tch[0] = lt0
-        p_tch[1] = lt1
-        rp_motor(0, rp_v[0])
-        rp_motor(1, rp_v[1])
-        rp_switch(2, lt0)
-        rp_switch(3, lt1)
-    else:
-        rp_v[0] = rp_log[rp_n * 4]
-        rp_v[1] = rp_log[rp_n * 4 + 1]
-        p_tch[0] = rp_log[rp_n * 4 + 2]
-        p_tch[1] = rp_log[rp_n * 4 + 3]
-    rp_n = rp_n + 1
-
-# after a pause: the reels count from where they are now
-def rp_resync():
-    rp_q[0] = floor(motor.B.degrees / 3)
-    rp_q[1] = floor(motor.C.degrees / 3)
-    tk_off = timer(1) - tk * 0.1
-
-# end of the round: the streams are closed
-def rp_finish():
-    rp_check = (p_sc[0] * 37 + p_sc[1] * 101 + p_n[0] * 7 + p_n[1]) % 1024
-    if rp_mode == 0:
-        if rp_prev[0] == 0:
-            rp_eg(0, rp_run[0], 2)
-        if rp_prev[1] == 0:
-            rp_eg(1, rp_run[1], 2)
-        rp_eg(2, rp_run[2], 2)
-        rp_eg(3, rp_run[3], 2)
-        zc = 0
-        repeat 4:
-            if rp_nb[zc] > 0:
-                rp_bits(zc, 0, 10 - rp_nb[zc])
-            zc = zc + 1
-
-# header and streams -> rp_w, rp_pages
-def rp_pack():
-    rp_acc[4] = 0
-    rp_nb[4] = 0
-    rp_len[4] = 0
-    rp_bits(4, 1, 4)
-    rp_bits(4, floor(rp_prog / 256), 8)
-    rp_bits(4, rp_prog % 256, 8)
-    rp_bits(4, floor(rp_seed / 256), 8)
-    rp_bits(4, rp_seed % 256, 8)
-    rp_bits(4, rp_n, 12)
-    rp_bits(4, rp_check, 10)
-    rp_bits(4, rp_len[0], 10)
-    rp_bits(4, rp_len[1], 10)
-    rp_bits(4, rp_len[2], 10)
-    rp_bits(4, rp_len[3], 10)
-    rp_bits(4, 0, 2)
-    zc = 0
-    zn = rp_len[0]
-    repeat zn:
-        rp_out(4, rp_s0[zc])
-        zc = zc + 1
-    zc = 0
-    zn = rp_len[1]
-    repeat zn:
-        rp_out(4, rp_s1[zc])
-        zc = zc + 1
-    zc = 0
-    zn = rp_len[2]
-    repeat zn:
-        rp_out(4, rp_s2[zc])
-        zc = zc + 1
-    zc = 0
-    zn = rp_len[3]
-    repeat zn:
-        rp_out(4, rp_s3[zc])
-        zc = zc + 1
-    rp_pages = floor((rp_len[4] + 164) / 165)
-
+#@RP_REST
 # ---- big QR code (version 10, 57 x 57 squares of 2 x 2 pixels) of page pg
 # pair i = number v (0..1295): its 11 bits are added to the data codewords
 def qx_pair(i, v):
@@ -321,7 +165,7 @@ def make_qx(pg):
     qi = 0
     repeat 165:
         qq = 0
-        if pg * 165 + qi < rp_len[4]:
+        if pg * 165 + qi < rp_len[@ALL@]:
             qq = rp_w[pg * 165 + qi]
         qx_pair(2 + qi, qq)
         qi = qi + 1

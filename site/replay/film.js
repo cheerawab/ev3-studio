@@ -11,7 +11,7 @@ const TAIL = 7;
 const LED = ['off', 'green', 'red', 'orange'];
 
 /**
- * recording: { program, seed, check, moves } (pages.js). `base`: URL of this folder.
+ * recording: { program, seed, check, ticks, channels, moves } (pages.js). `base`: URL of this folder.
  * Returns { film } or { error: 'program' | 'run', detail }.
  */
 export async function makeFilm(recording, base = new URL('.', import.meta.url)) {
@@ -38,7 +38,7 @@ export async function makeFilm(recording, base = new URL('.', import.meta.url)) 
 export function run(vm, rbf, meta, recording) {
   const o = meta.offsets;
   const at = new vm.Offsets(o.rp_log, o.rp_seed, o.rp_mode, o.rp_n, o.rp_check);
-  const f = vm.replay(rbf, at, recording.moves, recording.seed, TAIL);
+  const f = vm.replay(rbf, at, recording.moves, recording.channels, recording.seed, TAIL);
   const film = {
     name: meta.name,
     frames: f.frames(),
@@ -48,7 +48,7 @@ export function run(vm, rbf, meta, recording) {
     total: f.len() / FPS,
     roundEnd: f.round_end(),
     // the program came to the same check value as on the brick: the round is the same
-    faithful: f.check() === recording.check && f.ticks() === recording.moves.length / 4,
+    faithful: f.check() === recording.check && f.ticks() === recording.ticks,
   };
   f.free();
   return film;

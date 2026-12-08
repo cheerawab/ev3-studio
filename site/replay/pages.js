@@ -6,6 +6,8 @@
 //   number 0     seed % 1024 (the same on all pages of one recording)
 //   number 1     page * 32 + pages - 1
 //   number 2...  165 numbers of 10 bits: the recording, see tools/fish_duel_dx/replay.ev3s.in
+// The recording says itself how many channels (inputs) it has and of which kind, so nothing
+// here depends on the program that made it.
 
 const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const PAGE_CHARS = 334;
@@ -124,8 +126,8 @@ class Bits {
   }
 }
 
-/** One reel: steps per tick. */
-function reel(b, ticks) {
+/** A channel that counts steps (a reel, a sensor reading): steps per tick. */
+function steps(b, ticks) {
   const out = [];
   let prev = 0;
   let a = 4;
@@ -156,8 +158,8 @@ function reel(b, ticks) {
   return out;
 }
 
-/** One touch sensor: 0 / 1 per tick. */
-function touch(b, ticks) {
+/** A switch (touch sensor, button): 0 / 1 per tick. */
+function switches(b, ticks) {
   const out = [];
   let state = 0;
   while (out.length < ticks) {
@@ -171,29 +173,38 @@ function touch(b, ticks) {
   return out;
 }
 
-/** The numbers of all pages -> { program, seed, ticks, check, moves } or { error }. */
+/**
+ * The numbers of all pages -> { program, seed, ticks, check, channels, kinds, moves } or
+ * { error }. moves: `channels` numbers per tick.
+ */
 export function decodeRecording(words) {
   try {
     const h = new Bits(words);
     const format = h.bits(4);
-    if (format !== 1) return { error: 'format' };
+    if (format !== 2) return { error: 'format' };
     const program = h.bits(16);
     const seed = h.bits(16);
     const ticks = h.bits(12);
     const check = h.bits(10);
-    const lens = [h.bits(10), h.bits(10), h.bits(10), h.bits(10)];
-    let start = 10;
-    if (start + lens.reduce((x, y) => x + y, 0) > words.length || ticks === 0) return { error: 'length' };
+    const channels = h.bits(4);
+    const kinds = [];
+    const lens = [];
+    for (let c = 0; c < channels; c++) {
+      kinds.push(h.bits(2));
+      lens.push(h.bits(10));
+    }
+    let start = Math.ceil(h.pos / 10);
+    if (start + lens.reduce((x, y) => x + y, 0) > words.length || ticks === 0 || channels === 0 || kinds.some((k) => k > 1)) return { error: 'length' };
     const cols = lens.map((len, c) => {
       const b = new Bits(words.slice(start, start + len));
       start += len;
-      const col = c < 2 ? reel(b, ticks) : touch(b, ticks);
+      const col = kinds[c] === 0 ? steps(b, ticks) : switches(b, ticks);
       if (b.pos > len * 10) throw new Error('broken recording');
       return col;
     });
-    const moves = new Float32Array(ticks * 4);
-    for (let i = 0; i < ticks; i++) for (let c = 0; c < 4; c++) moves[i * 4 + c] = cols[c][i];
-    return { program, seed, ticks, check, moves, numbers: start, pages: Math.ceil(start / PER_PAGE) };
+    const moves = new Float32Array(ticks * channels);
+    for (let i = 0; i < ticks; i++) for (let c = 0; c < channels; c++) moves[i * channels + c] = cols[c][i];
+    return { program, seed, ticks, check, channels, kinds, moves, numbers: start, pages: Math.ceil(start / PER_PAGE) };
   } catch (e) {
     return { error: String(e.message || e) };
   }

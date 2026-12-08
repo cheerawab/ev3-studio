@@ -77,7 +77,14 @@ describe('full replay: pages of the big QR code', () => {
     expect(rec.error).toBeUndefined();
     expect([rec.program, rec.seed, rec.check, rec.ticks]).toEqual([round.program, round.seed, round.check, 600]);
     expect(Array.from(rec.moves)).toEqual(round.moves);
+    expect([rec.channels, rec.kinds]).toEqual([4, [0, 0, 1, 1]]);
     expect(rec.pages).toBe(round.pages.length);
+    // a recording of another program with other inputs (distance, motor, button, touch, light:
+    // crates/ev3s/tests/replay_recorder.rs): nothing in the decoder belongs to one game
+    const other = JSON.parse(readFileSync(resolve(__dirname, '../../crates/ev3s/tests/data/replay_demo.json'), 'utf8'));
+    const o = decodeRecording(other.words);
+    expect([o.seed, o.check, o.ticks, o.channels, o.kinds]).toEqual([other.seed, other.check, 120, 5, other.kinds]);
+    expect(Array.from(o.moves)).toEqual(other.moves);
     // damaged data is an error, not a crash
     expect(decodeRecording([]).error).toBeDefined();
     expect(decodeRecording(new Array(40).fill(1023)).error).toBeDefined();

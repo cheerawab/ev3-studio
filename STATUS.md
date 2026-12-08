@@ -53,6 +53,16 @@ test program for the real LCD was handed over (2 px vs 3 px squares), result not
   equal the simulator's, which the replay needs: + - * / floor and % only, by design); the
   camera in the page on any phone; iOS/Android video recording.
 - Older links (94 characters) still work; programs from before this change have no `rp_*`.
+- **Inputs are no longer fixed to motors B, C and touch 1, 2** (owner: 把寫死的BC12改掉). A
+  program lists its channels in one place (`CHANNELS` in `build.py`: `reel(expr, step)`,
+  `value(expr, step)`, `switch(expr)`, up to 8, any expression of the language);
+  `tools/fish_duel_dx/replay.py` makes the blocks that depend on them and inserts them into
+  `replay.ev3s.in`. The recording's header (format 2) lists the kind of every channel, so the
+  decoder (`site/replay/pages.js`), `ev3-replay` and the page know nothing about ports.
+  Second program as proof: `crates/ev3s/tests/data/replay_demo.ev3s` (distance, motor A, button
+  up, touch 3, reflected light; made by `python3 tools/fish_duel_dx/replay.py`), test
+  `replay_recorder.rs`; it found that a negative check number corrupted the header (now
+  `floor(abs(check)) % 1024`). Still specific to the fishing game: the page's title and texts.
 
 ## Job: Fish Duel DX – pause, QR code of the round, replay web page
 Owner's requests: 按主機中間按鈕可以暫停遊戲; 加入 qr code 編碼器，遊戲結束後生成 QR code，可以生成遊戲回放影片.

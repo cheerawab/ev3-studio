@@ -82,56 +82,7 @@ var frames = 0
 var cnt = 3
 var winner = 0
 
-# ---- full replay (see the blocks rnd() ... draw_qx() below)
-# ticks of 0.1 s since the countdown began, and the clock that drives them
-var tk = 0
-var tk_off = 0
-var tk_lag = 0
-var tk_draw = 1
-var tk_skip = 0
-# touch sensors pressed since the last tick
-var lt0 = 0
-var lt1 = 0
-var rnd_x = 1
-# 0 = the players play and are recorded, 1 = the moves come from rp_log
-var rp_mode = 0
-# number of this program (tools/fish_duel_dx/build.py sets it), seed of the round, ticks recorded
-var rp_prog = 0
-var rp_seed = 0
-var rp_n = 0
-var rp_check = 0
-var rp_pages = 0
-var rp_page = 0
-var rp_show = 0
-# per tick of a replay: steps of reel B, reel C, touch 1, touch 2
-var rp_log = []
-# steps of the reels in this tick; reel positions in steps
-var rp_v = [0, 0]
-var rp_q = [0, 0]
-var rp_p2 = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]
-# per stream (reel B, reel C, touch 1, touch 2, all together): bits not yet written, their
-# number, numbers written
-var rp_acc = [0, 0, 0, 0, 0]
-var rp_nb = [0, 0, 0, 0, 0]
-var rp_len = [0, 0, 0, 0, 0]
-# per stream: last value, ticks without change; per reel: sum and number of the last changes
-var rp_prev = [0, 0, 0, 0]
-var rp_run = [0, 0, 0, 0]
-var rp_a = [4, 4]
-var rp_cn = [1, 1]
-var rp_s0 = []
-var rp_s1 = []
-var rp_s2 = []
-var rp_s3 = []
-var rp_w = []
-var zi = 0
-var zw = 0
-var zq = 0
-var zb = 0
-var zk = 0
-var ze = 0
-var zc = 0
-var zn = 0
+#@RPVARS
 #@QXVARS
 
 # ---- sound and light requests
@@ -835,7 +786,6 @@ forever:
     reset_world()
     motor.B.reset()
     motor.C.reset()
-    timer(1).reset()
     rp_start()
     cnt = 3
     repeat 3:
@@ -868,6 +818,8 @@ forever:
             rp_resync()
         tick()
         rp_sample()
+        p_tch[0] = rp_v[2]
+        p_tch[1] = rp_v[3]
         frames = frames + tk_draw
         tleft = round_s - rp_n * 0.1
         if tleft <= 15 and mult == 1:
@@ -903,7 +855,7 @@ forever:
             if tleft > round_s - 0.8:
                 panel(47, 52, 84, 30)
                 screen.text("開始！", 53, 55, font=2)
-    rp_finish()
+    rp_finish(p_sc[0] * 37 + p_sc[1] * 101 + p_n[0] * 7 + p_n[1])
     # ------------------------------------------------------------ time is up
     motor.B.coast()
     motor.C.coast()

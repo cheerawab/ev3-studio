@@ -6,6 +6,9 @@
 //! as `sound.txt` (for a video, see tools/fish_duel_dx/video.py);
 //! `FISH_DX_FONTS=builtin` uses the built-in font instead of the brick fonts in reference/fonts.
 
+mod common;
+
+use common::decode_replay;
 use ev3_compiler::{compile, CompileOptions, Compiled};
 use ev3_vm::{BrickButton, RunState, Vm, VmConfig};
 use std::path::{Path, PathBuf};
@@ -20,7 +23,8 @@ struct Game {
     frames: Option<PathBuf>,
     next_png: f64,
     png_no: u32,
-    /// the moves as the game took them, tick by tick: steps of reel B, reel C, touch 1, touch 2
+    /// the moves as the game took them, tick by tick: one number per channel (steps of reel B,
+    /// reel C, touch 1, touch 2)
     moves: Vec<f32>,
 }
 
@@ -68,7 +72,6 @@ impl Game {
             }
             if ticks * 4 > self.moves.len() {
                 self.moves.extend(self.arr("rp_v"));
-                self.moves.extend(self.arr("p_tch"));
                 assert_eq!(self.moves.len(), ticks * 4, "every tick was seen");
             }
             if let Some(dir) = &self.frames {
@@ -186,108 +189,6 @@ fn read_qr(lcd: &ev3_vm::Lcd, version: usize) -> Result<String, String> {
         return Err(format!("version {} instead of {version}", meta.version.0));
     }
     Ok(content)
-}
-
-/// What the pages of the full replay say (format: tools/fish_duel_dx/replay.ev3s.in).
-struct Recording {
-    format: u32,
-    program: u32,
-    seed: u32,
-    ticks: usize,
-    check: u32,
-    lens: [usize; 4],
-    /// numbers used (header + streams)
-    words: usize,
-    /// per tick: steps of reel B, reel C, touch 1, touch 2
-    moves: Vec<f32>,
-}
-
-/// Bits of a list of 10-bit numbers, first bit first.
-struct Bits<'a> {
-    words: &'a [u32],
-    pos: usize,
-}
-
-impl Bits<'_> {
-    fn bit(&mut self) -> u32 {
-        let b = self.words.get(self.pos / 10).map(|w| w >> (9 - self.pos % 10) & 1).unwrap_or(0);
-        self.pos += 1;
-        b
-    }
-    fn bits(&mut self, n: u32) -> u32 {
-        (0..n).fold(0, |v, _| v * 2 + self.bit())
-    }
-    /// Exp-Golomb code of order k
-    fn eg(&mut self, k: u32) -> u32 {
-        let mut zeros = 0;
-        while self.bit() == 0 {
-            zeros += 1;
-            assert!(zeros < 32, "broken code");
-        }
-        let q = (1 << zeros) + self.bits(zeros);
-        ((q - 1) << k) + self.bits(k)
-    }
-}
-
-fn decode_replay(words: &[u32]) -> Recording {
-    let mut h = Bits { words, pos: 0 };
-    let (format, program, seed, ticks, check) = (h.bits(4), h.bits(16), h.bits(16), h.bits(12) as usize, h.bits(10));
-    let lens = [h.bits(10) as usize, h.bits(10) as usize, h.bits(10) as usize, h.bits(10) as usize];
-    let mut start = 10;
-    let mut cols: Vec<Vec<i32>> = vec![];
-    for (c, len) in lens.iter().enumerate() {
-        let mut b = Bits { words: &words[start..start + len], pos: 0 };
-        start += len;
-        let mut out: Vec<i32> = vec![];
-        if c < 2 {
-            // a reel
-            let (mut prev, mut a, mut n) = (0i32, 4u32, 1u32);
-            while out.len() < ticks {
-                if prev == 0 {
-                    let rest = b.eg(2) as usize;
-                    out.resize((out.len() + rest).min(ticks), 0);
-                    if out.len() == ticks {
-                        break;
-                    }
-                    let e = b.eg(0) as i32;
-                    prev = if e % 2 == 0 { e / 2 + 1 } else { -(e + 1) / 2 };
-                } else {
-                    let mut k = 0;
-                    while (n << k) < a {
-                        k += 1;
-                    }
-                    let mut q = 0;
-                    while q < 12 && b.bit() == 1 {
-                        q += 1;
-                    }
-                    let e = if q < 12 { (q << k) + b.bits(k) } else { b.bits(8) };
-                    prev += if e % 2 == 1 { (e as i32 + 1) / 2 } else { -(e as i32 / 2) };
-                    a += e;
-                    n += 1;
-                    if n >= 16 {
-                        a /= 2;
-                        n = 8;
-                    }
-                }
-                out.push(prev);
-            }
-        } else {
-            // a touch sensor
-            let mut state = 0;
-            while out.len() < ticks {
-                let same = b.eg(2) as usize;
-                out.resize((out.len() + same).min(ticks), state);
-                if out.len() < ticks {
-                    state = 1 - state;
-                    out.push(state);
-                }
-            }
-        }
-        assert!(b.pos <= len * 10 && b.pos + 10 > len * 10, "stream {c}: {} of {} bits read", b.pos, len * 10);
-        cols.push(out);
-    }
-    let moves = (0..ticks).flat_map(|i| (0..4).map(move |c| (c, i))).map(|(c, i)| cols[c][i] as f32).collect();
-    Recording { format, program, seed, ticks, check, lens, words: start, moves }
 }
 
 /// A player: turns the reel towards the next fish, strikes, reels in. `speed` = hook speed in
@@ -571,9 +472,10 @@ fn bots_play_a_round() {
     // the pages hold the moves exactly as the game took them
     let moves = g.moves.clone();
     let rec = decode_replay(&words);
-    eprintln!("full replay: {} numbers = {} bytes on {pages} pages (reels {} + {}, touch {} + {} numbers)", rec.words, rec.words * 10 / 8, rec.lens[0], rec.lens[1], rec.lens[2], rec.lens[3]);
+    eprintln!("full replay: {} numbers = {} bytes on {pages} pages (numbers per channel: {:?})", rec.words, rec.words * 10 / 8, rec.lens);
+    assert_eq!(rec.kinds, [0, 0, 1, 1], "two reels and two switches");
     assert_eq!(pages, rec.words.div_ceil(165));
-    assert_eq!((rec.format, rec.program, rec.seed, rec.ticks, rec.check), (1, g.num("rp_prog") as u32, g.num("rp_seed") as u32, 600, g.num("rp_check") as u32));
+    assert_eq!((rec.format, rec.program, rec.seed, rec.ticks, rec.check), (2, g.num("rp_prog") as u32, g.num("rp_seed") as u32, 600, g.num("rp_check") as u32));
     assert_eq!(rec.moves.len(), moves.len());
     assert!(rec.moves == moves, "the decoded moves are the recorded ones");
     assert!(moves.chunks(4).any(|m| m[0] != 0.0) && moves.chunks(4).any(|m| m[1] != 0.0) && moves.chunks(4).any(|m| m[2] == 1.0));
@@ -600,7 +502,7 @@ fn bots_play_a_round() {
     assert!(r.shows("P1 獲勝！", 29, 37, 2) || r.shows("P2 獲勝！", 29, 37, 2) || r.shows("平手！", 53, 37, 2), "result of the replay\n{}", r.vm.lcd().to_ascii());
     // the film the replay page shows: countdown, round, result; with the game's sounds
     let at = ev3_replay::Offsets::NAMES.map(|n| g.c.global(n).unwrap().offset);
-    let film = ev3_replay::replay(&g.c.bytes, &ev3_replay::Offsets::new(at[0], at[1], at[2], at[3], at[4]), &rec.moves, rec.seed, 6.0).unwrap();
+    let film = ev3_replay::replay(&g.c.bytes, &ev3_replay::Offsets::new(at[0], at[1], at[2], at[3], at[4]), &rec.moves, rec.kinds.len() as u32, rec.seed, 6.0).unwrap();
     assert_eq!((film.check(), film.ticks()), (rec.check, 600));
     assert!((film.round_end() - 62.1).abs() < 0.35, "countdown + round = {} s", film.round_end());
     assert_eq!(film.len(), ((film.round_end() + 6.0) * 10.0).round() as usize);

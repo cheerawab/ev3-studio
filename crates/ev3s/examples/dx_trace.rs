@@ -184,11 +184,11 @@ fn main() {
     }
     std::fs::write(out, text).unwrap();
     // what the game itself wrote down (tools/fish_duel_dx/replay.ev3s.in): 10 numbers of
-    // header, then the four streams; 165 numbers of 10 bits per QR code page
+    // header (11 for four channels), then the four streams; 165 numbers of 10 bits per QR code page
     let end = g.vm.time() + 0.5;
     g.run(end);
     let len = g.arr("rp_len");
-    let numbers = 10.0 + len[..4].iter().sum::<f32>();
+    let numbers = 11.0 + len[..4].iter().sum::<f32>();
     println!("{name} {seed} {} {} {} {} {} {}", len[0], len[1], len[2], len[3], (numbers * 10.0 / 8.0).ceil(), (numbers / 165.0).ceil());
     eprintln!("{name} seed {seed}: scores {:?} fish {:?}", g.arr("p_sc"), g.arr("p_n"));
 }

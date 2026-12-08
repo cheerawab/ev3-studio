@@ -6,7 +6,7 @@ ES modules, no build step except the simulator.
 | | |
 |---|---|
 | `index.html`, `replay/main.js` | the page: player, sound, video recording, collecting pages |
-| `replay/pages.js` | kinds of links; pages of a full replay -> recorded moves |
+| `replay/pages.js` | kinds of links; pages of a full replay -> recorded moves (any channels: the recording lists them) |
 | `replay/film.js` | full replay: the game program plays the moves again in the simulator |
 | `replay/scan.js` | reads further QR code pages with the camera (`vendor/jsQR.js`, Apache 2.0) |
 | `replay/director.js`, `lcd.js`, `game.gen.js`, `data.gen.js` | simple replay: acts out the events of the small QR code with the game's own drawing blocks |
