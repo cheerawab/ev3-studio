@@ -180,7 +180,8 @@ export function connectBrick(): void {
   ui.brickOpen = true;
 }
 
-export async function downloadAndRun(): Promise<void> {
+/** Compiles and puts the program on the brick; `run` also starts it (and stops the one running there first). */
+async function download(run: boolean): Promise<void> {
   const brick = platform.brick;
   if (!brick) {
     toast(t('msg.needs_desktop'), 'info');
@@ -197,13 +198,22 @@ export async function downloadAndRun(): Promise<void> {
   const name = brickName(app.fileName);
   ui.busy = t('msg.downloading');
   try {
-    const path = await brick.downloadAndRun(name, name, rbf, true);
-    toast(t('msg.downloaded', { path }), 'ok');
+    const path = await brick.downloadAndRun(name, name, rbf, run);
+    toast(t(run ? 'msg.downloaded' : 'msg.downloaded_only', { path }), 'ok');
   } catch (e) {
     toast(t('msg.download_failed', { err: String(e) }), 'error');
   } finally {
     ui.busy = '';
   }
+}
+
+export function downloadAndRun(): Promise<void> {
+  return download(true);
+}
+
+/** Download without starting: the program is then started from the brick's menu. */
+export function downloadOnly(): Promise<void> {
+  return download(false);
 }
 
 export function simulate(): void {

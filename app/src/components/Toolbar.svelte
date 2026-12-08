@@ -21,6 +21,7 @@
   import Plug from '@lucide/svelte/icons/plug';
   import PlugZap from '@lucide/svelte/icons/plug-zap';
   import Download from '@lucide/svelte/icons/download';
+  import HardDriveDownload from '@lucide/svelte/icons/hard-drive-download';
   import Play from '@lucide/svelte/icons/play';
   import Square from '@lucide/svelte/icons/square';
   import Settings from '@lucide/svelte/icons/settings';
@@ -75,6 +76,9 @@
     </button>
     <button onclick={act.downloadAndRun} class:dim={!desktop} title={desktop ? tr('tb.download_tip') : tr('tb.desktop_only')} data-testid="tb-download">
       <Download size={S} aria-hidden="true" />{tr('tb.download')}
+    </button>
+    <button onclick={act.downloadOnly} class:dim={!desktop} title={desktop ? tr('tb.download_only_tip') : tr('tb.desktop_only')} data-testid="tb-download-only">
+      <HardDriveDownload size={S} aria-hidden="true" />{tr('tb.download_only')}
     </button>
   </div>
 

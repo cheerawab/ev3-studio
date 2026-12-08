@@ -61,6 +61,7 @@ npm run tauri dev                                # 開發模式（改程式會�
 | 匯出 .ev3 / 編譯 .rbf | Ctrl+E / Ctrl+B |
 | 模擬 / 停止 | F5 / Shift+F5 |
 | 下載並執行（桌面版） | F6 |
+| 只下載到主機、不執行（桌面版） | Shift+F6 |
 | 復原 / 重做（積木和文字共用） | Ctrl+Z / Ctrl+Shift+Z 或 Ctrl+Y |
 
 ### 檔案
@@ -130,7 +131,7 @@ Desktop: releases are built by GitHub Actions – push a tag like `v0.2.0` and
 publishes the release and the updater manifest. Local development: `cd app && npm run tauri dev`.
 
 Shortcuts: Ctrl/⌘+O open, +S save, +Shift+S save as, +E export .ev3, +B compile .rbf, F5 simulate,
-Shift+F5 stop, F6 download & run (desktop), Ctrl/⌘+Z undo, +Shift+Z / Ctrl+Y redo (one history for
+Shift+F5 stop, F6 download & run, Shift+F6 download only (desktop), Ctrl/⌘+Z undo, +Shift+Z / Ctrl+Y redo (one history for
 blocks and text).
 
 Files: `name.ev3s` (the program, canonical text), optional `name.ev3s.layout.json` (block positions

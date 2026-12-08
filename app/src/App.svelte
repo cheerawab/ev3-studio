@@ -78,7 +78,7 @@
     else if (mod && !e.shiftKey && !e.altKey && (k === '1' || k === '2' || k === '3')) id = `mode:${['blocks', 'text', 'split'][Number(k) - 1]}`;
     else if (mod && k === ',') id = 'settings';
     else if (e.key === 'F5') id = e.shiftKey ? 'stop' : 'simulate';
-    else if (e.key === 'F6') id = 'download';
+    else if (e.key === 'F6') id = e.shiftKey ? 'download_only' : 'download';
     if (!id) return;
     e.preventDefault();
     noteKeyAction(id);

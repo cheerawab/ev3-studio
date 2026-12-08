@@ -91,6 +91,7 @@ export function buildMenuSpec(s: MenuState): MenuSpec[] {
         sep,
         item('connect'),
         item('download', 'F6'),
+        item('download_only', 'Shift+F6'),
       ],
     },
     { label: t('menu.window'), role: 'window', items: [sys('minimize'), sys('zoom')] },
@@ -162,6 +163,9 @@ export function runAction(id: string): boolean {
       break;
     case 'download':
       void act.downloadAndRun();
+      break;
+    case 'download_only':
+      void act.downloadOnly();
       break;
     default:
       return false;
