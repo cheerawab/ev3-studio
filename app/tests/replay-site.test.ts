@@ -45,6 +45,22 @@ function film(link: string) {
 }
 
 describe('Fish Duel DX replay page', () => {
+  it('reads the length of the round from the link (a game setting: 60, 90 or 30 s)', () => {
+    // third pair: 45 * format + events; format 5 = 30 s
+    const short = LINK.slice(0, 4) + '7D' + LINK.slice(6);
+    const d = decode(short);
+    expect(d.round).toBe(30);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((page as any).TOTAL).toBeCloseTo(TOTAL - 30, 5);
+    expect(d.events.every((e: { t: number }) => e.t < 30)).toBe(true);
+    const f = film(short);
+    expect(f.r.t).toBeGreaterThanOrEqual(TOTAL - 30);
+    expect(f.r.t).toBeLessThan(TOTAL - 25);
+    expect(decode(LINK.slice(0, 4) + '4V' + LINK.slice(6)).round).toBe(90);
+    expect(decode(LINK.slice(0, 4) + '3M' + LINK.slice(6)).error).toBeDefined();
+    expect(decode(LINK).round).toBe(60);
+  }, 60000);
+
   it('reads the link', () => {
     const d = decode('#' + LINK);
     expect(d.scores).toEqual([43, 72]);

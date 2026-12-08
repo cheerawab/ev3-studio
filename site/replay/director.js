@@ -10,12 +10,14 @@ import { makeGame } from './game.gen.js';
 import { LINK } from './data.gen.js';
 import { Lcd, makeScreen } from './lcd.js';
 
-export const ROUND = 60;
+// length of the round of the link that decode() read last: 60, 90 or 30 s (a game setting)
+export let ROUND = 60;
+const ROUNDS = [60, 90, 30];
 const TITLE = 2.0;
 const COUNT = 2.1;
 const TIMEUP = 1.8;
 const RESULT = 6.0;
-export const TOTAL = TITLE + COUNT + ROUND + TIMEUP + RESULT;
+export let TOTAL = TITLE + COUNT + ROUND + TIMEUP + RESULT;
 const T0 = TITLE + COUNT; // start of the round on the film
 
 const POINTS = [1, 2, 5, 8];
@@ -29,7 +31,11 @@ export function decode(fragment) {
   if (s.length !== 2 * LINK.pairs || /[^0-9A-Z]/.test(s)) return { error: 'length' };
   const v = [];
   for (let i = 0; i < LINK.pairs; i++) v.push(parseInt(s.substr(2 * i, 2), 36));
-  if (Math.floor(v[2] / 45) !== LINK.format) return { error: 'format' };
+  // format 1, 3, 5: the round was 60, 90, 30 s long
+  const length = (Math.floor(v[2] / 45) - LINK.format) / 2;
+  if (!(length in ROUNDS)) return { error: 'format' };
+  ROUND = ROUNDS[length];
+  TOTAL = TITLE + COUNT + ROUND + TIMEUP + RESULT;
   const n = v[2] % 45;
   if (n > LINK.events) return { error: 'count' };
   const events = [];
@@ -40,11 +46,11 @@ export function decode(fragment) {
     if (step >= LINK.timeSteps) return { error: 'time' };
     events.push({ step, kind, p: e % 2, t: ((step + 0.5) / LINK.timeSteps) * ROUND });
   }
-  return { scores: [v[0], v[1]], events, text: s };
+  return { scores: [v[0], v[1]], events, text: s, round: ROUND };
 }
 
 /** Points of a landed fish: double in the last 15 seconds. */
-export const pointsOf = (e) => POINTS[e.kind] * (e.step >= (LINK.timeSteps * 3) / 4 ? 2 : 1);
+export const pointsOf = (e) => POINTS[e.kind] * (((e.step + 0.5) / LINK.timeSteps) * ROUND >= ROUND - 15 ? 2 : 1);
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -135,7 +141,7 @@ export function plan(data) {
       }
       // the fish comes in from a side and is at the hook at the moment of the strike
       let dir = rnd() < 0.5 ? 1 : -1;
-      let speed = ([28, 18, 10, 50][a.k] + rnd() * [22, 14, 8, 20][a.k]) * (a.tStrike > 45 ? 1.2 : 1);
+      let speed = ([28, 18, 10, 50][a.k] + rnd() * [22, 14, 8, 20][a.k]) * (a.tStrike > ROUND - 15 ? 1.2 : 1);
       const dist = (d) => Math.abs(HOOK_X[p] - (89 - 115 * d));
       const room = a.tStrike - slotFree - 0.2;
       if (dist(dir) / speed > room && dist(-dir) < dist(dir)) dir = -dir;

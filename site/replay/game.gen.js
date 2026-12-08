@@ -61,7 +61,7 @@ export function makeGame(screen, env) {
     tk_skip: 0,
     rnd_x: 1,
     rp_mode: 0,
-    rp_prog: 32482,
+    rp_prog: 1899,
     rp_seed: 0,
     rp_n: 0,
     rp_check: 0,
@@ -107,6 +107,13 @@ export function makeGame(screen, env) {
     mu_i: 0,
     mu_f: 0,
     mu_t: 0,
+    o_len: 0,
+    o_mus: 0,
+    o_sfx: 0,
+    o_shk: 0,
+    o_row: 0,
+    o_go: 0,
+    o_y: 0,
     led: -1,
     n1: 0,
     n2: 0,
@@ -1014,7 +1021,7 @@ export function makeGame(screen, env) {
     }
     qr_pair(0, Math.min(G.p_sc[0], 1295));
     qr_pair(1, Math.min(G.p_sc[1], 1295));
-    qr_pair(2, 45 + G.ev_n);
+    qr_pair(2, 45 + 90 * G.o_len + G.ev_n);
     G.qi = 0;
     for (let n_ = G.ev_n; n_ > 0; n_--) {
         qr_pair(3 + G.qi, G.ev[G.qi]);

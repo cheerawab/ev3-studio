@@ -3,6 +3,18 @@
 Stage B (GUI: Tauri 2 + Svelte 5 + Blockly, core in WebAssembly) – done. Stage A (Rust core)
 details follow further below.
 
+## Fish Duel DX: background tune and a settings screen
+- Tune: 32 notes played by the sound thread between jingles (volume 25, faster in the last 15 s,
+  silent while paused). The final `else:` of the jingle chain became `elif cur == 13:`.
+- Settings (RIGHT on the title; UP/DOWN row, LEFT/RIGHT change, CENTER back): round time
+  60/90/30 s, tune, jingles, shark. Kept until the program ends (nothing is stored on the brick).
+- They travel in the low 5 bits of `rp_seed`, so the full replay plays with the same settings
+  without a change of format; the small QR code says the round length in its format number
+  (1, 3, 5 = 60, 90, 30 s) and the page's director follows it (`ROUND`, `TOTAL` are set by
+  `decode`). Test `settings_change_the_round` (menu, 30 s round, no shark, no tune, replay equal).
+- A 90 s round was only run once in the simulator (3 pages with sparse moves); real play will
+  need more pages. The event replay has no tune.
+
 ## Panning a big program was jerky: off-screen blocks are no longer painted
 - Measured in Chrome with Fish Duel DX (6,343 Blockly blocks with the value blocks, 54,574 SVG
   elements): each pan step took 67-91 ms (median, several runs), nearly all of it the browser

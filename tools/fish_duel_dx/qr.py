@@ -12,7 +12,7 @@ worked out here and written into the program as number arrays:
 The 94 characters are 47 pairs, each a number 0..1295 written with two base-36 digits:
 
     pair 0, 1   score of P1, P2
-    pair 2      45 * format (1) + number of events
+    pair 2      45 * format + number of events; format 1, 3, 5 = a round of 60, 90, 30 s
     pair 3..46  events in the order they happened, unused ones 0:
                 ((t * 7 + kind) * 2 + player), t = 0..91 (round time / round length * 92),
                 kind 0-3 fish landed (small, striped, big, golden), 4 fish got away,

@@ -560,3 +560,73 @@ fn bots_play_a_round() {
     assert!(g.num("tleft") > round as f32 - 3.0 && g.num("rp_n") > 0.0 && g.arr("p_sc") == vec![0.0, 0.0], "second round started");
     assert!(g.num("rp_seed") as u32 != rec.seed, "another round, another seed");
 }
+
+/// The settings screen (RIGHT on the title): a 30 s round without tune and shark, and the
+/// replay of that round plays with the same settings (they travel in the seed).
+#[test]
+fn settings_change_the_round() {
+    let mut g = Game::new();
+    g.run(1.5);
+    g.press(BrickButton::Right, 2.0);
+    g.run(2.6);
+    assert!(g.shows("回合時間", 8, 22, 1) && g.shows("60 秒", 116, 22, 1), "settings screen\n{}", g.vm.lcd().to_ascii());
+    // round time: LEFT = 30 s; tune off; shark off (jingles stay on)
+    g.press(BrickButton::Left, 3.0);
+    g.press(BrickButton::Down, 3.5);
+    g.press(BrickButton::Right, 4.0);
+    g.press(BrickButton::Down, 4.5);
+    g.press(BrickButton::Down, 5.0);
+    g.press(BrickButton::Left, 5.5);
+    g.run(6.0);
+    assert_eq!((g.num("o_len"), g.num("o_mus"), g.num("o_sfx"), g.num("o_shk"), g.num("o_row")), (2.0, 1.0, 0.0, 1.0, 3.0));
+    assert!(g.shows("無", 128, 82, 1), "shark: none\n{}", g.vm.lcd().to_ascii());
+    // CENTER goes back to the title and does not start the round
+    g.press_center(6.5);
+    g.run(8.0);
+    assert!(g.shows("釣魚對決", 41, 41, 2) && g.num("rp_n") == 0.0, "title again\n{}", g.vm.lcd().to_ascii());
+    g.press_center(8.5);
+    g.run(11.5);
+    assert_eq!((g.num("round_s"), g.num("rp_seed") as u32 % 32), (30.0, 2 + 4 + 16));
+    let mut bots = [
+        Bot { p: 0, depth: 0.0, speed: 38.0, sloppy: 0.02, press_until: 0.0, drop_kind: None, dropping: false, bait: true },
+        Bot { p: 1, depth: 0.0, speed: 40.0, sloppy: 0.03, press_until: 0.0, drop_kind: Some(2.0), dropping: false, bait: false },
+    ];
+    let start = g.vm.time();
+    while g.num("tleft") > 0.0 && g.vm.time() < start + 40.0 {
+        let t = g.vm.time() + 0.02;
+        g.run(t);
+        for b in bots.iter_mut() {
+            b.step(&mut g, 0.02);
+        }
+        assert_eq!(g.num("sh_st"), 0.0, "no shark");
+    }
+    assert_eq!(g.num("rp_n"), 300.0, "30 s of ticks");
+    let end = g.vm.time();
+    g.run(end + 1.0);
+    let at_end = g.state();
+    let sc = g.arr("p_sc");
+    assert!(sc[0] + sc[1] > 0.0, "fish were landed: {sc:?}");
+    // jingles were played, the tune (volume 25) was not
+    assert!(g.vm.sound_log().iter().any(|s| s.volume == 70) && g.vm.sound_log().iter().all(|s| s.volume != 25));
+    // the small QR code says how long the round was: format 5 = 30 s
+    let at = g.vm.time();
+    g.run(at + 3.0);
+    g.press(BrickButton::Down, at + 3.5);
+    assert!(g.run_while(60.0, |g| read_qr(g.vm.lcd(), 5).is_ok()), "QR code\n{}", g.vm.lcd().to_ascii());
+    let link = read_qr(g.vm.lcd(), 5).unwrap();
+    let payload = link.strip_prefix("https://cheerawab.github.io/ev3-studio/#").expect("link");
+    let digit = |c: u8| (c as char).to_digit(36).unwrap();
+    let third = digit(payload.as_bytes()[4]) * 36 + digit(payload.as_bytes()[5]);
+    assert_eq!(third, 45 * 5 + g.num("ev_n") as u32);
+
+    // the replay: same seed, same moves -> same settings, same round
+    let (seed, moves) = (g.num("rp_seed") as u32, g.moves.clone());
+    assert_eq!(moves.len(), 300 * 4);
+    let mut r = Game::replaying(seed, &moves);
+    assert!(r.run_while(60.0, |r| r.num("rp_n") == 300.0), "the replay reaches the end of the round");
+    let at = r.vm.time();
+    r.run(at + 1.0);
+    assert_eq!((r.num("round_s"), r.num("o_mus"), r.num("o_shk")), (30.0, 1.0, 1.0));
+    assert!(r.state() == at_end, "the replay ends in the same state\n{:?}\n{at_end:?}", r.state());
+    assert!(r.vm.sound_log().iter().all(|s| s.volume != 25));
+}

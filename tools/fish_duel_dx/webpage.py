@@ -144,7 +144,7 @@ def game_js(src):
             i += 1
             continue
         name = m.group(1)
-        if name.startswith(("rp_", "qx_")) or name in ("tick", "make_qx", "draw_qx"):
+        if name.startswith(("rp_", "qx_")) or name in ("tick", "make_qx", "draw_qx", "settings", "set_row"):
             # recording and the big QR code: not needed by the page (it runs the real program
             # for full replays)
             i += 1
