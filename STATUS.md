@@ -3,6 +3,18 @@
 Stage B (GUI: Tauri 2 + Svelte 5 + Blockly, core in WebAssembly) – done. Stage A (Rust core)
 details follow further below.
 
+## Fixes after the owner tried 0.1.2 on Windows
+- "Make a block" did nothing for a name with a space, a symbol or a leading digit, and made a
+  second block for a name in use: both now say why (also for variables). Enter that confirms an
+  input method's choice no longer closes the dialog (not reproduced on Windows; precaution).
+- Export to .ev3 wrote Chinese variable names as they were. EV3-G 1.4.5 only accepts
+  `0-9 a-z A-Z`, space, `_`, `-` (decompiled `VariableCreator`, NationalInstruments.X3.X3VI.Design);
+  its project parser does not check names on load, so whether such a file fails to open is
+  not proven, but it is outside what EV3-G can make. The export now renames those variables
+  (`v1`, `v2` ...; warning `ev3g.var_names` lists them). The owner's report "EV3 Lab cannot
+  open the file, Chinese variable names or something else" is otherwise still open: no export
+  of EV3 Studio has been confirmed in real EV3-G yet.
+
 ## Job: Fish Duel DX – full replay from recorded moves (several pages of a big QR code)
 Owner's request: a general replay instead of one that acts out events; several QR codes, the
 web page asks for the next page ("掃完一個後要求按主機按鈕翻頁"). Built without the brick; a scan

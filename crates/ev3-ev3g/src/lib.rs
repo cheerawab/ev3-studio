@@ -162,7 +162,16 @@ pub fn export_ev3(p: &Program, opts: &ExportOptions) -> Result<Export, ExportErr
         return Err(ExportError::Invalid(errs));
     }
     let mut warnings = vec![];
-    let q = export::inline_calls(p, &mut warnings);
+    let mut q = export::inline_calls(p, &mut warnings);
+    let renamed = export::plain_var_names(&mut q);
+    if !renamed.is_empty() {
+        let list: Vec<String> = renamed.iter().map(|(old, new)| format!("{old} -> {new}")).collect();
+        warnings.push(format!(
+            "ev3g.var_names: EV3-G variable names can only have English letters, digits, space, _ and -; {} variable(s) were renamed in the export: {}",
+            renamed.len(),
+            list.join(", ")
+        ));
+    }
     let (mut threads, mut c) = export::compile(&q, opts)?;
     warnings.append(&mut c.warnings);
     let lines = diagram::render_root(&mut threads, &mut c.ids);

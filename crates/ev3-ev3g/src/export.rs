@@ -1912,6 +1912,40 @@ fn rename_vars(body: &mut [Stmt], map: &HashMap<String, String>) {
     ev3_ir::visit::visit_body_mut(body, &mut Rename(map));
 }
 
+/// EV3-G only lets a variable be named with `0-9 a-z A-Z`, space, `_` and `-` (its dialog
+/// `VariableCreator` in NationalInstruments.X3.X3VI.Design refuses everything else, Chinese
+/// included). Variables with other names get plain ones (`v1`, `v2` ...). Returns (old, new).
+pub(crate) fn plain_var_names(p: &mut Program) -> Vec<(String, String)> {
+    let plain = |n: &str| n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let mut taken: std::collections::HashSet<String> = p.vars.iter().map(|v| v.name.clone()).collect();
+    let mut map = HashMap::new();
+    let mut list = vec![];
+    let mut k = 0;
+    for v in &mut p.vars {
+        if plain(&v.name) {
+            continue;
+        }
+        let new = loop {
+            k += 1;
+            let n = format!("v{k}");
+            if taken.insert(n.clone()) {
+                break n;
+            }
+        };
+        map.insert(v.name.clone(), new.clone());
+        list.push((std::mem::replace(&mut v.name, new.clone()), new));
+    }
+    if !map.is_empty() {
+        for t in &mut p.threads {
+            rename_vars(&mut t.body, &map);
+        }
+        for f in &mut p.functions {
+            rename_vars(&mut f.body, &map);
+        }
+    }
+    list
+}
+
 /// Compiles a (checked, inlined) program into one diagram per thread.
 pub(crate) fn compile<'a>(p: &Program, opts: &'a ExportOptions) -> R<(Vec<Thread>, Compiler<'a>)> {
     let mut c = Compiler::new(p, opts);

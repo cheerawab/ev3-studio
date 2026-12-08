@@ -447,6 +447,29 @@ fn zip_layout_and_framing() {
 }
 
 #[test]
+fn variables_with_names_ev3g_does_not_allow_are_renamed() {
+    // EV3-G's own dialog only takes 0-9 a-z A-Z space _ - ; `v1` is already in use here
+    let p = parse("var 分數 = 3\nvar v1 = 1\nvar 清單 = [1, 2]\nvar ok_name = 0\n分數 = 分數 + v1 + 清單[0] + len(清單)\n清單.append(分數)\n清單[1] = ok_name\nscreen.text(分數, 0, 0)\n");
+    let e = export(&p);
+    let w: Vec<&String> = e.warnings.iter().filter(|w| w.starts_with("ev3g.var_names")).collect();
+    assert_eq!(w.len(), 1, "{:?}", e.warnings);
+    assert!(w[0].contains("分數 -> v2") && w[0].contains("清單 -> v3"), "{}", w[0]);
+    for name in ["v1", "v2", "ok_name"] {
+        assert!(e.project_xml.contains(&format!(r#"<Datum Name="{name}" Kind="Variable" Type="X3Numeric" />"#)), "{name}");
+    }
+    assert!(e.project_xml.contains(r#"<Datum Name="v3" Kind="Variable" Type="X3NumericArray" />"#));
+    // nothing outside ASCII is left in either file
+    assert!(e.project_xml.is_ascii() || e.project_xml.trim_start_matches('\u{feff}').is_ascii(), "project");
+    assert!(e.program_xml.trim_start_matches('\u{feff}').is_ascii(), "program");
+    // the program still means the same: it comes back with the new names
+    let back = import_ev3(&e.bytes).unwrap();
+    let names: Vec<&str> = back.program.vars.iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["v2", "v1", "v3", "ok_name"]);
+    // plain names are left alone
+    assert!(export(&parse("var a_1 = 0\na_1 = 2\n")).warnings.iter().all(|w| !w.starts_with("ev3g.var_names")));
+}
+
+#[test]
 fn math_uses_at_most_four_inputs_and_fans_out() {
     let p = parse(
         "var a = 1\nvar b = 2\nvar c = 3\nvar d = 4\nvar e = 5\nvar r = 0\nr = a * b + c * d + e * a - b\nr = r + a\nscreen.text(a + a, 0, 0)\n",
