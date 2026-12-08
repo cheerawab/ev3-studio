@@ -86,7 +86,7 @@ var rnd_x = 1
 # 0 = the players play and are recorded, 1 = the moves come from rp_log
 var rp_mode = 0
 # number of this program (build.py sets it), seed of the round, ticks recorded
-var rp_prog = 40852
+var rp_prog = 21625
 var rp_seed = 0
 var rp_n = 0
 var rp_check = 0
@@ -955,6 +955,7 @@ def draw_world():
     weed(77, 120)
     weed(124, 200)
     weed(147, 60)
+    weed(168, 150)
     bubble(0)
     bubble(1)
     bubble(2)

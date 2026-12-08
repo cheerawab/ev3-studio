@@ -441,6 +441,7 @@ def draw_world():
     weed(77, 120)
     weed(124, 200)
     weed(147, 60)
+    weed(168, 150)
     bubble(0)
     bubble(1)
     bubble(2)

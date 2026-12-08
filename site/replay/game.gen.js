@@ -61,7 +61,7 @@ export function makeGame(screen, env) {
     tk_skip: 0,
     rnd_x: 1,
     rp_mode: 0,
-    rp_prog: 40852,
+    rp_prog: 21625,
     rp_seed: 0,
     rp_n: 0,
     rp_check: 0,
@@ -838,6 +838,7 @@ export function makeGame(screen, env) {
     weed(77, 120);
     weed(124, 200);
     weed(147, 60);
+    weed(168, 150);
     bubble(0);
     bubble(1);
     bubble(2);
