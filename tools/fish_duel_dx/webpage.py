@@ -144,6 +144,13 @@ def game_js(src):
             i += 1
             continue
         name = m.group(1)
+        if name.startswith(("rp_", "qx_")) or name in ("tick", "make_qx", "draw_qx"):
+            # recording and the big QR code: not needed by the page (it runs the real program
+            # for full replays)
+            i += 1
+            while i < len(lines) and (lines[i].startswith(" ") or not lines[i].strip()):
+                i += 1
+            continue
         params = [p.split(":")[0].strip() for p in m.group(2).split(",") if p.strip()]
         t.params = set(params)
         names.append(name)

@@ -4,7 +4,6 @@ export function makeGame(screen, env) {
   const { random, sin, cos, light } = env;
   const G = {
     round_s: 60,
-    pause_t: 0,
     best: 0,
     f_st: [-1, -1, -1, -1],
     f_k: [0, 0, 0, 0],
@@ -20,8 +19,6 @@ export function makeGame(screen, env) {
     k_pw: [10, 16, 26, 18],
     k_v0: [28, 18, 10, 50],
     k_vr: [22, 14, 8, 20],
-    p_deg: [0, 0],
-    p_last: [0, 0],
     p_tch: [0, 0],
     p_prev: [1, 1],
     p_d: [0, 0],
@@ -57,6 +54,51 @@ export function makeGame(screen, env) {
     frames: 0,
     cnt: 3,
     winner: 0,
+    tk: 0,
+    tk_off: 0,
+    tk_lag: 0,
+    tk_draw: 1,
+    tk_skip: 0,
+    lt0: 0,
+    lt1: 0,
+    rnd_x: 1,
+    rp_mode: 0,
+    rp_prog: 46707,
+    rp_seed: 0,
+    rp_n: 0,
+    rp_check: 0,
+    rp_pages: 0,
+    rp_page: 0,
+    rp_show: 0,
+    rp_log: [],
+    rp_v: [0, 0],
+    rp_q: [0, 0],
+    rp_p2: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384],
+    rp_acc: [0, 0, 0, 0, 0],
+    rp_nb: [0, 0, 0, 0, 0],
+    rp_len: [0, 0, 0, 0, 0],
+    rp_prev: [0, 0, 0, 0],
+    rp_run: [0, 0, 0, 0],
+    rp_a: [4, 4],
+    rp_cn: [1, 1],
+    rp_s0: [],
+    rp_s1: [],
+    rp_s2: [],
+    rp_s3: [],
+    rp_w: [],
+    zi: 0,
+    zw: 0,
+    zq: 0,
+    zb: 0,
+    zk: 0,
+    ze: 0,
+    zc: 0,
+    zn: 0,
+    x_head: [64, 2, 134, 135, 71, 71, 7, 51, 162, 242, 246, 54, 134, 86, 87, 38, 23, 118, 22, 34, 230, 118, 151, 70, 135, 86, 34, 230, 150, 242, 246, 87, 99, 50, 215, 55, 71, 86, 70, 150, 242, 242, 50, 41, 192],
+    x_gl: [215, 234, 158, 94, 184, 97, 118, 170, 79, 187, 152, 148, 252, 179, 5, 98, 96, 153],
+    x_rem: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    x_d: [],
+    x_cw: [],
     sfx: 0,
     cur: 0,
     led: -1,
@@ -484,7 +526,7 @@ export function makeGame(screen, env) {
     }
   }
   function spawn(i) {
-    G.r = random(0, 99);
+    rnd(0, 99);
     G.gk = 0;
     if (G.r >= 40) {
         G.gk = 1;
@@ -495,13 +537,17 @@ export function makeGame(screen, env) {
     if (G.r >= 92) {
         G.gk = 3;
     }
-    G.gd = 1 - 2 * random(0, 1);
+    rnd(0, 1);
+    G.gd = 1 - 2 * G.r;
     G.f_k[i] = G.gk;
     G.f_x[i] = 89 - 115 * G.gd;
-    G.f_v[i] = (G.k_v0[G.gk] + random(0, G.k_vr[G.gk])) * G.gd;
-    G.f_y0[i] = 48 + random(0, 58);
+    rnd(0, G.k_vr[G.gk]);
+    G.f_v[i] = (G.k_v0[G.gk] + G.r) * G.gd;
+    rnd(0, 58);
+    G.f_y0[i] = 48 + G.r;
     G.f_y[i] = G.f_y0[i];
-    G.f_ph[i] = random(0, 359);
+    rnd(0, 359);
+    G.f_ph[i] = G.r;
     G.f_st[i] = 0;
   }
   function step_fish(i) {
@@ -514,17 +560,21 @@ export function makeGame(screen, env) {
     else if (G.f_st[i] === 0 || G.f_st[i] === 3) {
         G.f_x[i] = G.f_x[i] + G.f_v[i] * G.dt * (0.8 + 0.2 * G.mult);
         G.f_ph[i] = G.f_ph[i] + 200 * G.dt;
-        G.f_y[i] = G.f_y0[i] + 3 * sin(G.f_ph[i]);
+        G.gw = G.f_ph[i] % 360 / 180 - 1;
+        G.f_y[i] = G.f_y0[i] - 12 * G.gw * (1 - Math.abs(G.gw));
         if (G.f_x[i] < -30 || G.f_x[i] > 208) {
             G.f_st[i] = -1;
-            G.f_w[i] = 0.3 + random(0, 12) / 10;
+            rnd(0, 12);
+            G.f_w[i] = 0.3 + G.r / 10;
         }
     }
   }
-  function world() {
+  function free_step() {
     G.now = timer(2);
     G.dt = Math.min(Math.max(G.now - G.last, 0), 0.1);
     G.last = G.now;
+  }
+  function world() {
     G.anim = G.anim + G.dt;
     G.wag = Math.floor(G.anim * 2.5) % 2;
     G.wag2 = 1 - 2 * (Math.floor(G.anim * 5) % 2);
@@ -540,7 +590,8 @@ export function makeGame(screen, env) {
         G.b_y[G.n1] = G.b_y[G.n1] - (12 + 3 * G.n1) * G.dt;
         if (G.b_y[G.n1] < 38) {
             G.b_y[G.n1] = 117;
-            G.b_x[G.n1] = 6 + random(0, 165);
+            rnd(0, 165);
+            G.b_x[G.n1] = 6 + G.r;
         }
         G.n1 = G.n1 + 1;
     }
@@ -559,7 +610,6 @@ export function makeGame(screen, env) {
         G.p_esc[G.n1] = 0;
         G.p_pw[G.n1] = 0;
         G.p_prev[G.n1] = 1;
-        G.p_last[G.n1] = 0;
         G.n1 = G.n1 + 1;
     }
     G.n1 = 0;
@@ -570,15 +620,37 @@ export function makeGame(screen, env) {
         G.n1 = G.n1 + 1;
     }
     G.sh_st = 0;
-    G.sh_t = 10 + random(0, 6);
+    rnd(0, 6);
+    G.sh_t = 10 + G.r;
     G.mult = 1;
     G.pwb = 0;
     G.pwc = 0;
   }
+  function reset_world() {
+    G.n1 = 0;
+    for (let n_ = 4; n_ > 0; n_--) {
+        G.f_st[G.n1] = -1;
+        rnd(0, 12);
+        G.f_w[G.n1] = 0.2 + G.r / 10;
+        G.n1 = G.n1 + 1;
+    }
+    G.n1 = 0;
+    for (let n_ = 5; n_ > 0; n_--) {
+        rnd(0, 165);
+        G.b_x[G.n1] = 6 + G.r;
+        rnd(0, 78);
+        G.b_y[G.n1] = 39 + G.r;
+        G.n1 = G.n1 + 1;
+    }
+    G.anim = 0;
+    G.dt = 0.1;
+    G.frames = 0;
+    G.ev_n = 0;
+    G.tleft = G.round_s;
+  }
   function player(p) {
     G.qx = 44 + 90 * p;
-    G.qd = Math.min(Math.max(G.p_d[p] + (G.p_deg[p] - G.p_last[p]) / 3, 0), 80);
-    G.p_last[p] = G.p_deg[p];
+    G.qd = Math.min(Math.max(G.p_d[p] + G.rp_v[p], 0), 80);
     G.p_d[p] = G.qd;
     G.qy = 36 + G.qd;
     G.p_stun[p] = Math.max(G.p_stun[p] - G.dt, 0);
@@ -636,7 +708,8 @@ export function makeGame(screen, env) {
             G.p_popv[p] = G.qpts;
             G.p_pop[p] = 1.2;
             G.f_st[G.qj] = -1;
-            G.f_w[G.qj] = 0.4 + random(0, 12) / 10;
+            rnd(0, 12);
+            G.f_w[G.qj] = 0.4 + G.r / 10;
             G.p_f[p] = -1;
             G.qpw = 0;
             log_ev(G.qk, p);
@@ -666,9 +739,11 @@ export function makeGame(screen, env) {
         if (G.sh_t <= 0 && G.tleft > 9) {
             G.sh_st = 1;
             G.sh_t = 1.5;
-            G.sh_d = 1 - 2 * random(0, 1);
+            rnd(0, 1);
+            G.sh_d = 1 - 2 * G.r;
             G.sh_x = 89 - 125 * G.sh_d;
-            G.sh_y = 52 + random(0, 48);
+            rnd(0, 48);
+            G.sh_y = 52 + G.r;
             G.sfx = 7;
         }
     }
@@ -695,7 +770,8 @@ export function makeGame(screen, env) {
                         log_ev(5, G.sst - 1);
                     }
                     G.f_st[G.n3] = -1;
-                    G.f_w[G.n3] = 1 + random(0, 15) / 10;
+                    rnd(0, 15);
+                    G.f_w[G.n3] = 1 + G.r / 10;
                     G.sfx = 8;
                 }
             }
@@ -703,7 +779,8 @@ export function makeGame(screen, env) {
         }
         if (G.sh_x < -40 || G.sh_x > 218) {
             G.sh_st = 0;
-            G.sh_t = 11 + random(0, 9);
+            rnd(0, 9);
+            G.sh_t = 11 + G.r;
         }
     }
   }
@@ -1015,6 +1092,10 @@ export function makeGame(screen, env) {
         G.qc = G.qc - 2;
     }
   }
-  Object.assign(F, { hl, tl, hw, vw, fish_s, fish_m, fish_l, fish_g, shark, hook, trophy, boat, rocks, qr_base, set_led, log_ev, spawn, step_fish, world, reset_players, player, shark_step, fish, weed, bubble, draw_world, draw_shark, rig, hud, panel, draw_game, qr_tables, qr_pair, make_qr, draw_qr });
+  function rnd(lo, hi) {
+    G.rnd_x = (G.rnd_x * 75 + 74) % 65537;
+    G.r = lo + Math.floor(G.rnd_x * (hi - lo + 1) / 65537);
+  }
+  Object.assign(F, { hl, tl, hw, vw, fish_s, fish_m, fish_l, fish_g, shark, hook, trophy, boat, rocks, qr_base, set_led, log_ev, spawn, step_fish, free_step, world, reset_players, reset_world, player, shark_step, fish, weed, bubble, draw_world, draw_shark, rig, hud, panel, draw_game, qr_tables, qr_pair, make_qr, draw_qr, rnd });
   return { G, F };
 }

@@ -179,6 +179,8 @@ export class Replay {
     this.sharkNo = 0;
     this.count = 0;
     const G = this.G;
+    // the game's own random numbers (new fish): another sequence for another link
+    G.rnd_x = hash(data.text) % 65536;
     // like the game's start: fish are already swimming
     for (let i = 0; i < 4; i++) {
       this.F.spawn(i);

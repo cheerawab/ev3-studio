@@ -1,8 +1,17 @@
 // The replay page: plays the round of the link, with sound, and can save it as a video.
+//
+// Two kinds of links (pages.js): the small QR code holds the events of a round, which are acted
+// out again (director.js); the big QR codes hold the recorded moves, with which the game itself
+// plays the round again (film.js). A recording has several pages: the first one opens this
+// page, the others are scanned here (scan.js) or one after the other with the phone's camera
+// app (they are kept in localStorage until the recording is complete).
 
 import { JINGLES } from './data.gen.js';
 import { W, H } from './lcd.js';
 import { decode, Replay, TOTAL } from './director.js';
+import { parseLink, Pages, decodeRecording } from './pages.js';
+import { makeFilm, FilmPlayer } from './film.js';
+import { startScanner } from './scan.js';
 
 const DEMO = '17202D161T343K3X4C5G5U7V7W939DAHALBKCHEEFOGFGUHXIQIRJHLDL7MGNROPQ7Q2RPSSUTVWW1XXXUYCYR00000000';
 const SCALE = 4;
@@ -22,16 +31,28 @@ small.height = H;
 const sctx = small.getContext('2d');
 const image = sctx.createImageData(W, H);
 
-let data = null;
+let store = null;
+try {
+  store = window.localStorage;
+} catch {
+  store = null;
+}
+const pages = new Pages(store);
+
+/** what is played: { kind: 'events', data } or { kind: 'film', film } */
+let source = null;
+let total = TOTAL;
 let replay = null;
 let playing = false;
 let last = 0;
 let acc = 0;
 let audio = null;
 let recorder = null;
+let stopCamera = null;
 
-// ---------------------------------------------------------------- sound (the game's jingles)
-// Like the game's sound thread: one jingle at a time, the newest request waits for its end.
+// ---------------------------------------------------------------- sound
+// Events: the game's jingles, one at a time like the game's sound thread (the newest request
+// waits for the end of the running one). Film: the tones as the program played them.
 const sound = {
   until: 0,
   pending: 0,
@@ -50,8 +71,11 @@ const sound = {
     if (audio.state === 'suspended') audio.resume();
     return audio;
   },
+  get muted() {
+    return !audio || (!this.on && !recorder);
+  },
   request(n) {
-    if (!audio || (!this.on && !recorder)) return;
+    if (this.muted) return;
     const now = audio.currentTime;
     if (now >= this.until) this.start(n, now);
     else {
@@ -67,17 +91,23 @@ const sound = {
   start(n, at) {
     let t = at + 0.01;
     for (const [freq, seconds, volume] of JINGLES[n] || []) {
-      const osc = audio.createOscillator();
-      const gain = audio.createGain();
-      osc.type = 'square';
-      osc.frequency.value = freq;
-      gain.gain.value = 0.1 * (volume / 100);
-      osc.connect(gain).connect(audio.master);
-      osc.start(t);
-      osc.stop(t + seconds - 0.004);
+      this.beep(freq, seconds, volume, t);
       t += seconds;
     }
     this.until = t;
+  },
+  tone(freq, seconds, volume) {
+    if (!this.muted && freq > 0 && seconds > 0) this.beep(freq, seconds, volume, audio.currentTime + 0.01);
+  },
+  beep(freq, seconds, volume, t) {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'square';
+    osc.frequency.value = freq;
+    gain.gain.value = 0.1 * (volume / 100);
+    osc.connect(gain).connect(audio.master);
+    osc.start(t);
+    osc.stop(t + Math.max(seconds - 0.004, 0.01));
   },
   stop() {
     clearTimeout(this.timer);
@@ -104,15 +134,20 @@ function show() {
   sctx.putImageData(image, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(small, 0, 0, canvas.width, canvas.height);
-  $('bar').value = String(Math.min(replay.t, TOTAL));
+  $('bar').value = String(Math.min(replay.t, total));
   $('frame').style.setProperty('--led', LED[replay.led] || LED.off);
 }
 
 function newReplay() {
   sound.stop();
-  replay = new Replay(data, (n) => {
-    if (playing) sound.request(n);
-  });
+  replay =
+    source.kind === 'film'
+      ? new FilmPlayer(source.film, (f, s, v) => {
+          if (playing) sound.tone(f, s, v);
+        })
+      : new Replay(source.data, (n) => {
+          if (playing) sound.request(n);
+        });
 }
 
 function seek(t) {
@@ -176,7 +211,8 @@ function startRecording() {
   recorder.onstop = () => {
     const ext = type.startsWith('video/mp4') ? 'mp4' : 'webm';
     const blob = new Blob(chunks, { type: type.split(';')[0] });
-    const name = `fish-duel-dx-${data.scores[0]}-${data.scores[1]}.${ext}`;
+    const what = source.kind === 'film' ? 'replay' : `${source.data.scores[0]}-${source.data.scores[1]}`;
+    const name = `fish-duel-dx-${what}.${ext}`;
     const url = URL.createObjectURL(blob);
     const box = $('video');
     box.textContent = '';
@@ -198,7 +234,7 @@ function startRecording() {
     window.__video = { size: blob.size, type: blob.type };
   };
   $('record').disabled = true;
-  $('video').textContent = `錄製中，要播完整段（約 ${Math.round(TOTAL)} 秒），請讓這個畫面開著…`;
+  $('video').textContent = `錄製中，要播完整段（約 ${Math.round(total)} 秒），請讓這個畫面開著…`;
   seek(0);
   recorder.start(1000);
   setPlaying(true);
@@ -210,27 +246,124 @@ function finishRecording() {
 }
 
 // ---------------------------------------------------------------- page
-function load() {
-  const frag = location.hash.replace(/^#/, '');
-  const d = decode(frag);
-  $('demo').href = '#' + DEMO;
-  if (!frag || d.error) {
-    $('player').hidden = true;
-    $('empty').hidden = false;
-    $('why').textContent = frag ? '這個連結不完整或已經損壞，請重新掃描主機上的 QR code。' : '';
-    return;
-  }
-  data = d;
-  $('player').hidden = false;
-  $('empty').hidden = true;
-  $('bar').max = String(TOTAL);
-  const fish = [0, 0];
-  for (const e of d.events) if (e.kind <= 3) fish[e.p] += 1;
-  const who = d.scores[0] > d.scores[1] ? 'P1 獲勝' : d.scores[1] > d.scores[0] ? 'P2 獲勝' : '平手';
-  $('summary').textContent = `${who}　P1 ${d.scores[0]} 分（${fish[0]} 條）　P2 ${d.scores[1]} 分（${fish[1]} 條）`;
+function scene(name) {
+  for (const id of ['player', 'more', 'busy', 'empty']) $(id).hidden = id !== name;
+  if (name !== 'more') closeCamera();
+  if (name !== 'player' && playing) setPlaying(false);
+}
+
+function openPlayer(summary) {
+  scene('player');
+  $('summary').textContent = summary;
+  $('note-events').hidden = source.kind !== 'events';
+  $('note-film').hidden = source.kind !== 'film';
+  $('bar').max = String(total);
+  $('video').textContent = '';
   setPlaying(false);
   seek(0);
   $('play').textContent = '播放';
+}
+
+function empty(why = '') {
+  scene('empty');
+  $('why').textContent = why;
+}
+
+function playEvents(text) {
+  const d = decode(text);
+  if (d.error) return empty('這個連結不完整或已經損壞，請重新掃描主機上的 QR code。');
+  source = { kind: 'events', data: d };
+  total = TOTAL;
+  const fish = [0, 0];
+  for (const e of d.events) if (e.kind <= 3) fish[e.p] += 1;
+  const who = d.scores[0] > d.scores[1] ? 'P1 獲勝' : d.scores[1] > d.scores[0] ? 'P2 獲勝' : '平手';
+  return openPlayer(`${who}　P1 ${d.scores[0]} 分（${fish[0]} 條）　P2 ${d.scores[1]} 分（${fish[1]} 條）`);
+}
+
+/** Some pages of a recording are still missing. */
+function needMore(message = '') {
+  scene('more');
+  const have = pages.got.map((p, i) => (p ? i + 1 : 0)).filter(Boolean);
+  $('more-have').textContent = `這一局的完整回放有 ${pages.pages} 張 QR code，已經讀到第 ${have.join('、')} 張。`;
+  $('more-next').textContent = `請在主機上按中鍵換到第 ${pages.missing + 1} 張（螢幕右上角會顯示 ${pages.missing + 1}/${pages.pages}），再掃描它。`;
+  $('more-status').textContent = message;
+  $('dots').textContent = Array.from({ length: pages.pages }, (_, i) => (pages.got[i] ? '●' : '○')).join(' ');
+}
+
+async function openCamera() {
+  if (stopCamera) return;
+  $('camera').disabled = true;
+  try {
+    stopCamera = await startScanner($('view'), scanned);
+    $('view').hidden = false;
+    $('more-status').textContent = '把相機對準主機螢幕上的 QR code，靠近到它佔畫面的大半。';
+  } catch {
+    $('camera').disabled = false;
+    $('more-status').textContent = '打不開相機（沒有相機或沒有允許使用）。也可以直接用手機的相機 App 一張一張掃，每掃一張會回到這一頁。';
+  }
+}
+
+function closeCamera() {
+  if (stopCamera) stopCamera();
+  stopCamera = null;
+  $('view').hidden = true;
+  $('camera').disabled = false;
+}
+
+/** A QR code was read by the camera here. */
+function scanned(text) {
+  const link = parseLink(text);
+  if (link.kind !== 'page') return;
+  const result = pages.add(link);
+  if (result === 'again') {
+    if (!pages.complete) $('more-status').textContent = `第 ${link.page + 1} 張已經讀過了，請在主機上按中鍵換到第 ${pages.missing + 1} 張。`;
+    return;
+  }
+  if (navigator.vibrate) navigator.vibrate(80);
+  if (pages.complete) buildFilm();
+  else needMore(result === 'other' ? '這是另一局的 QR code，改讀這一局。' : `讀到第 ${link.page + 1} 張了。`);
+}
+
+async function buildFilm() {
+  scene('busy');
+  const rec = decodeRecording(pages.words());
+  if (rec.error) {
+    pages.forget();
+    return empty('QR code 裡的紀錄讀不出來，請回到主機重新掃描。');
+  }
+  const made = await makeFilm(rec);
+  if (made.error === 'program') return empty(`網站上沒有這個版本的遊戲程式（編號 ${rec.program}），所以沒辦法重播。請用最新的程式再玩一局。`);
+  if (made.error) return empty(`重播的時候出錯了：${made.detail || ''}`);
+  source = { kind: 'film', film: made.film, recording: rec };
+  total = made.film.total;
+  const size = `${pages.pages} 張 QR code，${Math.ceil((rec.numbers * 10) / 8)} bytes`;
+  return openPlayer(made.film.faithful ? `完整回放（${size}）` : `完整回放（${size}）。注意：重播的結果和主機上的不一樣，這段影片可能和實際的比賽有出入。`);
+}
+
+function load() {
+  const link = parseLink(location.hash);
+  $('demo').href = '#' + DEMO;
+  if (link.kind === 'events') return playEvents(link.text);
+  if (link.kind === 'page') {
+    pages.add(link);
+    return pages.complete ? buildFilm() : needMore();
+  }
+  if (link.kind === 'bad') return empty('這個連結不完整或已經損壞，請重新掃描主機上的 QR code。');
+  if (pages.count > 0 && !pages.complete) return needMore();
+  return empty();
+}
+
+async function fullDemo(e) {
+  e.preventDefault();
+  scene('busy');
+  try {
+    const round = await (await fetch(new URL('testdata/round.json', import.meta.url))).json();
+    pages.forget();
+    for (const text of round.pages) pages.add(parseLink(text), false);
+    await buildFilm();
+  } catch {
+    empty('示範回放載入失敗。');
+  }
 }
 
 $('play').onclick = () => {
@@ -246,13 +379,28 @@ $('sound').onchange = (e) => {
   if (!sound.on) sound.stop();
 };
 $('record').onclick = startRecording;
+$('camera').onclick = openCamera;
+$('restart').onclick = () => {
+  pages.forget();
+  history.replaceState(null, '', location.pathname);
+  empty();
+};
+$('demo-full').onclick = fullDemo;
 window.addEventListener('hashchange', load);
-// for tests: the replay and a way to jump
+// for tests: the state, a way to jump, and "the camera saw this text"
 window.__replay = {
   get replay() {
     return replay;
   },
+  get source() {
+    return source;
+  },
+  get total() {
+    return total;
+  },
+  pages,
   seek,
+  scanned,
   TOTAL,
 };
 load();

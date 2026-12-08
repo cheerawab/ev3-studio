@@ -1,0 +1,16 @@
+[package]
+name = "ev3-replay"
+description = "Plays a recorded round of an EV3 Studio program again in the simulator (for the replay web page)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ev3-vm.workspace = true
+wasm-bindgen = "0.2"
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false

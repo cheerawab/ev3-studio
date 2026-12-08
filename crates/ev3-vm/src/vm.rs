@@ -917,6 +917,26 @@ impl Vm {
         Some(a.data.as_chunks::<4>().0.iter().take(a.elems.max(0) as usize).map(|c| f32::from_le_bytes(*c)).collect())
     }
 
+    /// Writes a DATAF global (for tests and replays that hand values to a running program).
+    /// `false` when the offset is out of range.
+    pub fn set_global_f32(&mut self, off: u32, v: f32) -> bool {
+        self.stf(Loc::Mem(Region::Glob, off), v).is_ok()
+    }
+
+    /// Replaces the elements of a DATAF array handle (the array gets the new length).
+    /// `false` when the handle is not a float array.
+    pub fn set_array_f32(&mut self, handle: i16, values: &[f32]) -> bool {
+        let Some(Some(a)) = (handle >= 0).then(|| self.arrays.get_mut(handle as usize)).flatten() else {
+            return false;
+        };
+        if a.ty != 3 {
+            return false;
+        }
+        a.elems = values.len() as i32;
+        a.data = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+        true
+    }
+
     /// Number of 10 frames/s pushes that changed the displayed LCD.
     pub fn lcd_pushes(&self) -> u64 {
         self.ui.pushes

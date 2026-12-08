@@ -17,6 +17,7 @@ clap.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+ev3-replay = { path = "../ev3-replay" }
 ev3-glyphs.workspace = true
 rqrr = { version = "0.11.0", default-features = false }
 

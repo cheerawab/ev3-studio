@@ -20,22 +20,32 @@ struct Game {
     frames: Option<PathBuf>,
     next_png: f64,
     png_no: u32,
+    /// the moves as the game took them, tick by tick: steps of reel B, reel C, touch 1, touch 2
+    moves: Vec<f32>,
 }
 
 impl Game {
     fn new() -> Game {
+        Game::with_speed(None)
+    }
+
+    /// `ips`: bytecode instructions per second of the simulated brick (None = the default).
+    fn with_speed(ips: Option<f64>) -> Game {
         let src = std::fs::read_to_string(root().join("examples/fish_duel_dx.ev3s")).unwrap();
         let p = ev3_lang::parse(&src).unwrap();
         let c = compile(&p, &CompileOptions::default()).unwrap();
         let fonts = root().join("reference/fonts");
         let builtin = std::env::var("FISH_DX_FONTS").map(|v| v == "builtin").unwrap_or(false);
-        let cfg = VmConfig { font_dir: (fonts.exists() && !builtin).then_some(fonts), ..Default::default() };
+        let mut cfg = VmConfig { font_dir: (fonts.exists() && !builtin).then_some(fonts), ..Default::default() };
+        if let Some(ips) = ips {
+            cfg.instructions_per_second = ips;
+        }
         let vm = Vm::new(&c.bytes, cfg).unwrap();
         let frames = std::env::var("FISH_DX_FRAMES").ok().map(PathBuf::from);
         if let Some(d) = &frames {
             std::fs::create_dir_all(d).unwrap();
         }
-        Game { vm, c, frames, next_png: 0.0, png_no: 0 }
+        Game { vm, c, frames, next_png: 0.0, png_no: 0, moves: vec![] }
     }
 
     fn num(&self, name: &str) -> f32 {
@@ -52,6 +62,15 @@ impl Game {
             let step = (self.vm.time() + 0.02).min(t).max(self.vm.time() + 1e-6);
             let st = self.vm.run_until(step);
             assert!(!matches!(st, RunState::Error(_)), "VM error at {step}: {st:?}");
+            let ticks = self.num("rp_n") as usize;
+            if ticks * 4 < self.moves.len() {
+                self.moves.clear();
+            }
+            if ticks * 4 > self.moves.len() {
+                self.moves.extend(self.arr("rp_v"));
+                self.moves.extend(self.arr("p_tch"));
+                assert_eq!(self.moves.len(), ticks * 4, "every tick was seen");
+            }
             if let Some(dir) = &self.frames {
                 while self.vm.time() >= self.next_png {
                     std::fs::write(dir.join(format!("f{:05}.png", self.png_no)), self.vm.lcd().to_png(4)).unwrap();
@@ -63,10 +82,58 @@ impl Game {
     }
 
     fn press_center(&mut self, at: f64) {
+        self.press(BrickButton::Enter, at);
+    }
+
+    fn press(&mut self, b: BrickButton, at: f64) {
         self.run(at);
-        self.vm.set_button(BrickButton::Enter, true);
+        self.vm.set_button(b, true);
         self.run(at + 0.15);
-        self.vm.set_button(BrickButton::Enter, false);
+        self.vm.set_button(b, false);
+    }
+
+    /// Runs until `ready` holds (at most `max` seconds).
+    fn run_while(&mut self, max: f64, mut ready: impl FnMut(&Game) -> bool) -> bool {
+        let end = self.vm.time() + max;
+        while self.vm.time() < end {
+            if ready(self) {
+                return true;
+            }
+            let t = self.vm.time() + 0.05;
+            self.run(t);
+        }
+        ready(self)
+    }
+
+    /// The program as the replay page starts it: LEFT and RIGHT held down, then seed and moves.
+    fn replaying(seed: u32, moves: &[f32]) -> Game {
+        let mut r = Game::new();
+        r.vm.set_button(BrickButton::Left, true);
+        r.vm.set_button(BrickButton::Right, true);
+        r.run(0.5);
+        r.vm.set_button(BrickButton::Left, false);
+        r.vm.set_button(BrickButton::Right, false);
+        assert_eq!(r.num("rp_mode"), 1.0);
+        r.set_num("rp_seed", seed as f32);
+        r.set_arr("rp_log", moves);
+        r
+    }
+
+    fn set_num(&mut self, name: &str, v: f32) {
+        let off = self.c.global(name).unwrap_or_else(|| panic!("no global {name}")).offset;
+        assert!(self.vm.set_global_f32(off, v));
+    }
+
+    fn set_arr(&mut self, name: &str, v: &[f32]) {
+        let h = self.vm.global_i16(self.c.global(name).unwrap_or_else(|| panic!("no global {name}")).offset);
+        assert!(self.vm.set_array_f32(h, v), "{name} is not a number array");
+    }
+
+    /// What decides how the round goes on: scores, fish, shark, random numbers.
+    fn state(&self) -> Vec<Vec<f32>> {
+        let mut out: Vec<Vec<f32>> = ["p_sc", "p_n", "p_d", "p_f", "f_st", "f_k", "f_x", "f_y", "f_v", "b_x", "b_y", "ev"].iter().map(|n| self.arr(n)).collect();
+        out.push(["rnd_x", "anim", "sh_st", "sh_x", "sh_y", "sh_t", "ev_n", "mult", "rp_n", "rp_check"].iter().map(|n| self.num(n)).collect());
+        out
     }
 
     fn texts(&self) -> Vec<String> {
@@ -97,8 +164,11 @@ impl Game {
     }
 }
 
+/// Instructions per second of the slow simulated brick the round is played on.
+const SLOW_BRICK: f64 = 40_000.0;
+
 /// Reads the QR code on the screen like a phone camera would (4x enlarged, white margin).
-fn read_qr(lcd: &ev3_vm::Lcd) -> Result<String, String> {
+fn read_qr(lcd: &ev3_vm::Lcd, version: usize) -> Result<String, String> {
     let (w, h) = (4 * 178 + 80, 4 * 128 + 80);
     let mut img = rqrr::PreparedImage::prepare_from_greyscale(w, h, |x, y| {
         let (px, py) = (x as i32 - 40, y as i32 - 40);
@@ -112,10 +182,112 @@ fn read_qr(lcd: &ev3_vm::Lcd) -> Result<String, String> {
     let grids = img.detect_grids();
     let grid = grids.first().ok_or("no QR code found")?;
     let (meta, content) = grid.decode().map_err(|e| format!("{e:?}"))?;
-    if meta.version.0 != 5 {
-        return Err(format!("version {} instead of 5", meta.version.0));
+    if meta.version.0 != version {
+        return Err(format!("version {} instead of {version}", meta.version.0));
     }
     Ok(content)
+}
+
+/// What the pages of the full replay say (format: tools/fish_duel_dx/replay.ev3s.in).
+struct Recording {
+    format: u32,
+    program: u32,
+    seed: u32,
+    ticks: usize,
+    check: u32,
+    lens: [usize; 4],
+    /// numbers used (header + streams)
+    words: usize,
+    /// per tick: steps of reel B, reel C, touch 1, touch 2
+    moves: Vec<f32>,
+}
+
+/// Bits of a list of 10-bit numbers, first bit first.
+struct Bits<'a> {
+    words: &'a [u32],
+    pos: usize,
+}
+
+impl Bits<'_> {
+    fn bit(&mut self) -> u32 {
+        let b = self.words.get(self.pos / 10).map(|w| w >> (9 - self.pos % 10) & 1).unwrap_or(0);
+        self.pos += 1;
+        b
+    }
+    fn bits(&mut self, n: u32) -> u32 {
+        (0..n).fold(0, |v, _| v * 2 + self.bit())
+    }
+    /// Exp-Golomb code of order k
+    fn eg(&mut self, k: u32) -> u32 {
+        let mut zeros = 0;
+        while self.bit() == 0 {
+            zeros += 1;
+            assert!(zeros < 32, "broken code");
+        }
+        let q = (1 << zeros) + self.bits(zeros);
+        ((q - 1) << k) + self.bits(k)
+    }
+}
+
+fn decode_replay(words: &[u32]) -> Recording {
+    let mut h = Bits { words, pos: 0 };
+    let (format, program, seed, ticks, check) = (h.bits(4), h.bits(16), h.bits(16), h.bits(12) as usize, h.bits(10));
+    let lens = [h.bits(10) as usize, h.bits(10) as usize, h.bits(10) as usize, h.bits(10) as usize];
+    let mut start = 10;
+    let mut cols: Vec<Vec<i32>> = vec![];
+    for (c, len) in lens.iter().enumerate() {
+        let mut b = Bits { words: &words[start..start + len], pos: 0 };
+        start += len;
+        let mut out: Vec<i32> = vec![];
+        if c < 2 {
+            // a reel
+            let (mut prev, mut a, mut n) = (0i32, 4u32, 1u32);
+            while out.len() < ticks {
+                if prev == 0 {
+                    let rest = b.eg(2) as usize;
+                    out.resize((out.len() + rest).min(ticks), 0);
+                    if out.len() == ticks {
+                        break;
+                    }
+                    let e = b.eg(0) as i32;
+                    prev = if e % 2 == 0 { e / 2 + 1 } else { -(e + 1) / 2 };
+                } else {
+                    let mut k = 0;
+                    while (n << k) < a {
+                        k += 1;
+                    }
+                    let mut q = 0;
+                    while q < 12 && b.bit() == 1 {
+                        q += 1;
+                    }
+                    let e = if q < 12 { (q << k) + b.bits(k) } else { b.bits(8) };
+                    prev += if e % 2 == 1 { (e as i32 + 1) / 2 } else { -(e as i32 / 2) };
+                    a += e;
+                    n += 1;
+                    if n >= 16 {
+                        a /= 2;
+                        n = 8;
+                    }
+                }
+                out.push(prev);
+            }
+        } else {
+            // a touch sensor
+            let mut state = 0;
+            while out.len() < ticks {
+                let same = b.eg(2) as usize;
+                out.resize((out.len() + same).min(ticks), state);
+                if out.len() < ticks {
+                    state = 1 - state;
+                    out.push(state);
+                }
+            }
+        }
+        assert!(b.pos <= len * 10 && b.pos + 10 > len * 10, "stream {c}: {} of {} bits read", b.pos, len * 10);
+        cols.push(out);
+    }
+    let moves = (0..ticks).flat_map(|i| (0..4).map(move |c| (c, i))).map(|(c, i)| cols[c][i] as f32).collect();
+    Recording { format, program, seed, ticks, check, lens, words: start, moves }
 }
 
 /// A player: turns the reel towards the next fish, strikes, reels in. `speed` = hook speed in
@@ -195,7 +367,9 @@ impl Bot {
 
 #[test]
 fn bots_play_a_round() {
-    let mut g = Game::new();
+    // a brick that is too slow for 10 pictures per second: the game leaves pictures out, the
+    // round still takes 60 seconds
+    let mut g = Game::with_speed(Some(SLOW_BRICK));
     // title
     g.run(1.5);
     assert!(g.shows("釣魚對決", 41, 41, 2), "title\n{}", g.vm.lcd().to_ascii());
@@ -282,12 +456,18 @@ fn bots_play_a_round() {
     assert!(double_seen, "double points in the last seconds");
     assert!(go_seen, "開始！ shown at the start of the round");
     assert!(reel_seen, "收線！ shown while a big fish pulls a player down");
-    // the game ran at more than 10 frames per second of game logic
-    assert!(g.num("frames") as f64 > round * 10.0, "frames {}", g.num("frames"));
+    // 600 ticks of game logic in 60 seconds, although the slow brick left pictures out
+    let took = g.vm.time() - start;
+    assert_eq!(g.num("rp_n") as f64, round * 10.0);
+    assert!(took < round + 5.0, "the round (with 3.4 s of pause) took {took} s");
+    let frames = g.num("frames") as f64;
+    eprintln!("pictures drawn in the round: {frames} of {}", round * 10.0);
+    assert!(frames > round * 4.0 && frames < round * 10.0, "frames {frames}");
     // motors are released at the end, result screen follows
     let end = g.vm.time();
     g.run(end + 1.0);
     assert!(g.shows("時間到！", 41, 55, 2), "time up\n{}", g.vm.lcd().to_ascii());
+    let at_end = g.state();
     g.run(end + 3.5);
     assert!(g.shows("P1 獲勝！", 29, 37, 2) || g.shows("P2 獲勝！", 29, 37, 2) || g.shows("平手！", 53, 37, 2), "result\n{}", g.vm.lcd().to_ascii());
     assert!(g.shows("最高 ", 24, 91, 1), "best score line\n{}", g.vm.lcd().to_ascii());
@@ -303,11 +483,11 @@ fn bots_play_a_round() {
         std::fs::write(dir.join("sound.txt"), lines.join("\n")).unwrap();
     }
     // DOWN on the result screen: the replay link as a QR code, worked out on the brick
-    g.run(end + 5.0);
-    assert!(g.shows("中鍵再玩 下鍵回放", 37, 104, 1) || { g.run(end + 5.25); g.shows("中鍵再玩 下鍵回放", 37, 104, 1) }, "hint\n{}", g.vm.lcd().to_ascii());
-    g.vm.set_button(BrickButton::Down, true);
-    g.run(end + 5.3);
-    g.vm.set_button(BrickButton::Down, false);
+    g.run(end + 4.0);
+    assert!(g.run_while(4.0, |g| g.shows("上鍵：完整回放", 47, 104, 1)), "second hint\n{}", g.vm.lcd().to_ascii());
+    assert!(g.run_while(4.0, |g| g.shows("中鍵再玩 下鍵回放", 37, 104, 1)), "hint\n{}", g.vm.lcd().to_ascii());
+    let at = g.vm.time();
+    g.press(BrickButton::Down, at);
     let (t0, i0) = (g.vm.time(), g.vm.instructions());
     while !g.shows("看回放", 131, 46, 1) && g.vm.time() < t0 + 60.0 {
         let t = g.vm.time() + 0.1;
@@ -317,7 +497,7 @@ fn bots_play_a_round() {
     eprintln!("QR code after {made_s:.1} s (simulated), {made_i} instructions");
     assert!(made_s < 15.0, "QR code took {made_s} s");
     // a QR reader finds the link in the picture ...
-    let link = read_qr(g.vm.lcd()).unwrap_or_else(|e| panic!("QR code not readable: {e}\n{}", g.vm.lcd().to_ascii()));
+    let link = read_qr(g.vm.lcd(), 5).unwrap_or_else(|e| panic!("QR code not readable: {e}\n{}", g.vm.lcd().to_ascii()));
     // ... and it says what happened in the round
     let (ev, ev_n) = (g.arr("ev"), g.num("ev_n") as usize);
     let mut pairs = vec![sc[0] as u32, sc[1] as u32, 45 + ev_n as u32];
@@ -346,12 +526,135 @@ fn bots_play_a_round() {
         std::fs::write(dir.join("qr.png"), g.vm.lcd().to_png(4)).unwrap();
         std::fs::write(dir.join("link.txt"), &link).unwrap();
     }
+    // CENTER: back to the result screen
+    let at = g.vm.time();
+    g.press_center(at + 0.2);
+    assert!(g.run_while(3.0, |g| g.shows("最高 ", 24, 91, 1)), "result screen again\n{}", g.vm.lcd().to_ascii());
+
+    // UP: the full replay, as pages of a big QR code
+    let at = g.vm.time();
+    g.press(BrickButton::Up, at + 1.5);
+    let mut words: Vec<u32> = vec![];
+    let mut links: Vec<String> = vec![];
+    let pages;
+    let (t0, i0) = (g.vm.time(), g.vm.instructions());
+    let mut page = 0;
+    loop {
+        assert!(g.run_while(60.0, |g| g.num("rp_page") as usize == page && g.num("rp_show") == 1.0), "page {page}\n{}", g.vm.lcd().to_ascii());
+        let at = g.vm.time();
+        g.run(at + 0.3);
+        assert!(g.shows("下鍵返回", 128, 110, 1));
+        if page == 0 {
+            eprintln!("first big QR code after {:.1} s (simulated), {} instructions", g.vm.time() - t0, g.vm.instructions() - i0);
+        }
+        let text = read_qr(g.vm.lcd(), 10).unwrap_or_else(|e| panic!("big QR code not readable: {e}\n{}", g.vm.lcd().to_ascii()));
+        if let Some(dir) = &g.frames {
+            std::fs::write(dir.join(format!("page{page}.png")), g.vm.lcd().to_png(4)).unwrap();
+            std::fs::write(dir.join(format!("page{page}.txt")), &text).unwrap();
+        }
+        let payload = text.strip_prefix("https://cheerawab.github.io/ev3-studio/#").expect("link");
+        assert_eq!(payload.len(), 334);
+        let digit = |c: u8| (c as char).to_digit(36).unwrap();
+        let nums: Vec<u32> = payload.as_bytes().chunks(2).map(|c| digit(c[0]) * 36 + digit(c[1])).collect();
+        let total = (nums[1] % 32 + 1) as usize;
+        assert_eq!((nums[0], nums[1] / 32), (g.num("rp_seed") as u32 % 1024, page as u32), "page header");
+        words.extend(&nums[2..]);
+        links.push(text.clone());
+        page += 1;
+        if page == total {
+            pages = total;
+            break;
+        }
+        let at = g.vm.time();
+        g.press_center(at + 0.2);
+    }
+    // the pages hold the moves exactly as the game took them
+    let moves = g.moves.clone();
+    let rec = decode_replay(&words);
+    eprintln!("full replay: {} numbers = {} bytes on {pages} pages (reels {} + {}, touch {} + {} numbers)", rec.words, rec.words * 10 / 8, rec.lens[0], rec.lens[1], rec.lens[2], rec.lens[3]);
+    assert_eq!(pages, rec.words.div_ceil(165));
+    assert_eq!((rec.format, rec.program, rec.seed, rec.ticks, rec.check), (1, g.num("rp_prog") as u32, g.num("rp_seed") as u32, 600, g.num("rp_check") as u32));
+    assert_eq!(rec.moves.len(), moves.len());
+    assert!(rec.moves == moves, "the decoded moves are the recorded ones");
+    assert!(moves.chunks(4).any(|m| m[0] != 0.0) && moves.chunks(4).any(|m| m[1] != 0.0) && moves.chunks(4).any(|m| m[2] == 1.0));
+    // LEFT goes back a page, DOWN returns to the result screen
+    let at = g.vm.time();
+    g.press(BrickButton::Left, at + 0.2);
+    assert!(g.run_while(60.0, |g| g.num("rp_page") as usize == pages.max(2) - 2 && g.num("rp_show") == 1.0), "page back");
+    let at = g.vm.time();
+    g.press(BrickButton::Down, at + 0.2);
+    assert!(g.run_while(3.0, |g| g.shows("最高 ", 24, 91, 1)), "result screen after the pages\n{}", g.vm.lcd().to_ascii());
+
+    // The same program with these moves plays the same round again: on a fast machine that
+    // draws every picture, without sensors or motors.
+    let mut r = Game::replaying(rec.seed, &rec.moves);
+    assert!(r.run_while(80.0, |r| r.num("rp_n") == 600.0), "the replay reaches the end of the round");
+    let at = r.vm.time();
+    r.run(at + 1.0);
+    assert!(r.state() == at_end, "the replay ends in the same state\n{:?}\n{at_end:?}", r.state());
+    assert_eq!(r.num("frames"), 600.0, "the replay draws every tick");
+    assert_eq!(r.num("rp_check") as u32, rec.check);
+    let at = r.vm.time();
+    r.run(at + 4.5);
+    assert_eq!((r.arr("p_sc"), r.arr("p_n")), (sc.clone(), n.clone()));
+    assert!(r.shows("P1 獲勝！", 29, 37, 2) || r.shows("P2 獲勝！", 29, 37, 2) || r.shows("平手！", 53, 37, 2), "result of the replay\n{}", r.vm.lcd().to_ascii());
+    // the film the replay page shows: countdown, round, result; with the game's sounds
+    let at = ev3_replay::Offsets::NAMES.map(|n| g.c.global(n).unwrap().offset);
+    let film = ev3_replay::replay(&g.c.bytes, &ev3_replay::Offsets::new(at[0], at[1], at[2], at[3], at[4]), &rec.moves, rec.seed, 6.0).unwrap();
+    assert_eq!((film.check(), film.ticks()), (rec.check, 600));
+    assert!((film.round_end() - 62.1).abs() < 0.35, "countdown + round = {} s", film.round_end());
+    assert_eq!(film.len(), ((film.round_end() + 6.0) * 10.0).round() as usize);
+    assert_eq!(film.frames().len(), film.len() * ev3_replay::FRAME_BYTES);
+    let tones = film.tones();
+    assert!(tones.len() > 4 * 40 && tones[0] < 0.3, "sounds from the countdown on: {:?}", &tones[..8.min(tones.len())]);
+    assert!(film.leds().iter().any(|&l| l != film.leds()[0]), "the brick light changes");
+    // The round as a test case (and demonstration) for the replay page. It changes whenever the
+    // game does: FISH_DX_FIXTURE=1 writes it anew.
+    let fixture = format!(
+        "{{\n\"program\": {},\n\"seed\": {},\n\"check\": {},\n\"scores\": [{}, {}],\n\"pages\": [\n{}\n],\n\"moves\": [{}]\n}}\n",
+        rec.program,
+        rec.seed,
+        rec.check,
+        sc[0],
+        sc[1],
+        links.iter().map(|l| format!("\"{l}\"")).collect::<Vec<_>>().join(",\n"),
+        rec.moves.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(",")
+    );
+    let path = root().join("site/replay/testdata/round.json");
+    if std::env::var("FISH_DX_FIXTURE").is_ok() {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, &fixture).unwrap();
+    }
+    assert!(
+        std::fs::read_to_string(&path).ok().as_deref() == Some(fixture.as_str()),
+        "site/replay/testdata/round.json is out of date: run this test with FISH_DX_FIXTURE=1 (and tools/fish_duel_dx/build.py before)"
+    );
+    // other moves give another round (the check value on the pages would not fit)
+    let mut other = rec.moves.clone();
+    for m in other.chunks_mut(4).skip(100).take(60) {
+        m[0] = 2.0;
+    }
+    let mut r = Game::replaying(rec.seed, &other);
+    assert!(r.run_while(80.0, |r| r.num("rp_n") == 600.0));
+    let at = r.vm.time();
+    r.run(at + 1.0);
+    assert!(r.state() != at_end);
+
     // back to the title and a second round starts
-    let end = g.vm.time();
-    g.press_center(end + 1.0);
-    g.run(end + 2.0);
-    assert!(g.shows("釣魚對決", 41, 41, 2), "title again\n{}", g.vm.lcd().to_ascii());
-    g.press_center(end + 2.5);
-    g.run(end + 6.0);
-    assert!(g.num("tleft") > round as f32 - 3.0 && g.arr("p_sc") == vec![0.0, 0.0], "second round started");
+    let mut title = false;
+    for _ in 0..12 {
+        let at = g.vm.time();
+        g.press_center(at + 0.5);
+        g.run(at + 1.2);
+        if g.shows("釣魚對決", 41, 41, 2) {
+            title = true;
+            break;
+        }
+    }
+    assert!(title, "title again\n{}", g.vm.lcd().to_ascii());
+    let at = g.vm.time();
+    g.press_center(at + 0.5);
+    g.run(at + 5.0);
+    assert!(g.num("tleft") > round as f32 - 3.0 && g.num("rp_n") > 0.0 && g.arr("p_sc") == vec![0.0, 0.0], "second round started");
+    assert!(g.num("rp_seed") as u32 != rec.seed, "another round, another seed");
 }

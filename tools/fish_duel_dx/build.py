@@ -3,19 +3,21 @@
 
     python3 tools/fish_duel_dx/build.py
 
-The art blocks are inserted at the `#@ART` line and the QR code tables (qr.py) at `#@QRVARS`,
+The art blocks are inserted at the `#@ART` line and the QR code tables (qr.py, qr10.py) at `#@QRVARS` and `#@QXVARS`, the replay recorder (replay.ev3s.in) at `#@REPLAY`,
 then `ev3s fmt --write` puts the file into the canonical layout that EV3 Studio shows. The
 generated parts of the replay web page (site/replay/*.gen.js, webpage.py) are written too.
 """
 import pathlib
 import subprocess
 import sys
+import zlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 import art  # noqa: E402
 import qr  # noqa: E402
+import qr10  # noqa: E402
 import webpage  # noqa: E402
 
 OUT = ROOT / "examples" / "fish_duel_dx.ev3s"
@@ -33,13 +35,19 @@ def art_blocks():
     out += art.static("boat", art.BOAT, 56, 11)
     out += art.static("rocks", art.ROCKS, 0, 114)
     out += [""] + qr.base_block()
+    out += [""] + qr10.base_block()
     return "\n".join(out)
 
 
 def main():
     src = (HERE / "game.ev3s.in").read_text(encoding="utf-8")
-    assert "#@ART" in src and "#@QRVARS" in src
-    src = src.replace("#@QRVARS", "\n".join(qr.variables())).replace("#@ART", art_blocks())
+    assert all(mark in src for mark in ("#@ART", "#@QRVARS", "#@QXVARS", "#@REPLAY"))
+    src = src.replace("#@QRVARS", "\n".join(qr.variables())).replace("#@QXVARS", "\n".join(qr10.variables()))
+    src = src.replace("#@ART", art_blocks()).replace("#@REPLAY", (HERE / "replay.ev3s.in").read_text(encoding="utf-8"))
+    # the number of this program: the replay page finds the program by it
+    assert src.count("var rp_prog = 0\n") == 1
+    number = zlib.crc32(src.encode("utf-8")) % 65536
+    src = src.replace("var rp_prog = 0\n", f"var rp_prog = {number}\n")
     OUT.write_text(src, encoding="utf-8")
     ev3s = ROOT / "target" / "debug" / "ev3s"
     cmd = [str(ev3s)] if ev3s.exists() else ["cargo", "run", "-q", "-p", "ev3s", "--"]
@@ -49,8 +57,17 @@ def main():
         if r.returncode != 0:
             sys.exit(r.returncode)
     print(f"wrote {OUT.relative_to(ROOT)} ({len(OUT.read_text().splitlines())} lines)")
-    # the replay page draws with the same blocks
+    # the replay page draws with the same blocks ...
     webpage.main()
+    # ... and plays full replays with the program itself (only the current version is kept;
+    # put older ones back from git if bricks with them are still around)
+    programs = ROOT / "site" / "replay" / "programs"
+    for old in programs.glob("*.*"):
+        old.unlink()
+    r = subprocess.run(["cargo", "run", "-q", "-p", "ev3s", "--example", "replay_pack", "--", str(OUT), str(programs)], cwd=ROOT, capture_output=True, text=True)
+    print(r.stdout.strip() or r.stderr.strip())
+    if r.returncode != 0:
+        sys.exit(r.returncode)
 
 
 if __name__ == "__main__":

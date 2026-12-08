@@ -3,6 +3,57 @@
 Stage B (GUI: Tauri 2 + Svelte 5 + Blockly, core in WebAssembly) – done. Stage A (Rust core)
 details follow further below.
 
+## Job: Fish Duel DX – full replay from recorded moves (several pages of a big QR code)
+Owner's request: a general replay instead of one that acts out events; several QR codes, the
+web page asks for the next page ("掃完一個後要求按主機按鈕翻頁"). Built without the brick; a scan
+test program for the real LCD was handed over (2 px vs 3 px squares), result not known yet.
+
+- **Measured first** (`crates/ev3s/examples/dx_trace.rs`, hand-like players in the simulator):
+  the moves of a 60 s round need 380 (no tremor at all) to 870 bytes (wild spinning), about
+  550 for a normal player; close to what an arithmetic coder would reach. One QR code that
+  the LCD can show holds about 206 bytes, so one code is never enough: 2 to 5 pages.
+- **The game is now deterministic from the countdown on** (`tools/fish_duel_dx/replay.ev3s.in`,
+  inserted at `#@REPLAY`): ticks of 0.1 s (`tick()`: waits on timer 1, latches short touch
+  presses, leaves every second picture out when the brick is slow, never a tick), own random
+  numbers (`rnd()`, x = (75 x + 74) mod 65537, seed from the title screen's clock), no `sin`
+  in the logic, `reset_world()`. Inputs are read once per tick by `rp_sample()`: reel steps of
+  3 degrees (-60..60 per tick) and the two touch sensors.
+- **Recorder on the brick**: four bit streams (10 bits per number): reels = rest runs
+  (Exp-Golomb order 2) / change of the step as adaptive Rice code with escape; touch = ticks
+  until the next change. `rp_pack()` adds a header (format, program number, seed, ticks,
+  check value, stream lengths).
+- **Big QR code** (`tools/fish_duel_dx/qr10.py`, checked against the `qrcode` package):
+  version 10, level L, mask 0, four Reed-Solomon blocks, 2 x 2 pixels per square (114 px).
+  Link prefix + 334 characters = 167 numbers: seed % 1024, page * 32 + pages - 1, 165 numbers
+  of the recording. UP on the result screen; CENTER next page, LEFT back, DOWN returns to the
+  result screen (the small code on DOWN is still there, and also returns to the result screen
+  now). First page in the simulator: about 460,000 VM instructions.
+- **Replay = the same program**: started with LEFT + RIGHT held down it sets `rp_mode = 1`,
+  waits for `rp_log` (four numbers per tick) and `rp_seed`, then plays the round from them.
+  `crates/ev3-replay` (new, also WebAssembly for the page) does that in `ev3-vm` and returns a
+  film: LCD and brick light 10 times per second, all tones. `Vm::set_global_f32` /
+  `set_array_f32` are new. The program's `rp_check` (from scores and fish) must equal the
+  recorded one, else the page warns.
+- **Page** (`site/`, see `site/README.md`): `pages.js` (links, collecting pages, decoder),
+  `film.js`, `scan.js` (camera: `BarcodeDetector` or the vendored jsQR), `main.js` (both kinds
+  of replay in one player). Pages scanned with the phone's camera app one by one are kept in
+  localStorage for 30 minutes, so the in-page camera is optional. The program is found by its
+  number in `site/replay/programs/` (`build.py` writes the current one; `rp_prog` is the CRC
+  of the source).
+- Tests: the bot test plays on a slow simulated brick (pictures get left out), reads every page
+  with `rqrr`, decodes it, compares with the moves the game took, replays in a fresh VM (same
+  end state including the random number generator, all 600 pictures drawn), makes the film,
+  and keeps `site/replay/testdata/round.json` current (`FISH_DX_FIXTURE=1`). vitest
+  `replay-full.test.ts`: page collection, decoder, film through the WebAssembly build.
+  By hand: the page in Chrome (first page by link, the others through `scanned()`), jsQR on
+  the simulated page pictures (reads them also with low contrast, tilted, small; not with
+  heavy blur).
+- **Not tested**: everything on a real brick (does a phone read 2 px squares on the LCD; how
+  long a page takes; whether the brick keeps 10 ticks per second; whether its float results
+  equal the simulator's, which the replay needs: + - * / floor and % only, by design); the
+  camera in the page on any phone; iOS/Android video recording.
+- Older links (94 characters) still work; programs from before this change have no `rp_*`.
+
 ## Job: Fish Duel DX – pause, QR code of the round, replay web page
 Owner's requests: 按主機中間按鈕可以暫停遊戲; 加入 qr code 編碼器，遊戲結束後生成 QR code，可以生成遊戲回放影片.
 Decisions (asked): encoder only inside the game (not a new EV3 Studio block); page on GitHub

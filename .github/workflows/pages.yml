@@ -1,10 +1,11 @@
-# Publishes site/ (the Fish Duel DX replay page) to GitHub Pages.
+# Publishes site/ (the Fish Duel DX replay page) to GitHub Pages, with the replay simulator
+# (crates/ev3-replay) built as WebAssembly into site/replay/vm/.
 name: Pages
 
 on:
   push:
     branches: [main]
-    paths: ['site/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'crates/ev3-replay/**', 'crates/ev3-vm/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -24,6 +25,19 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # the simulator that plays full replays, as WebAssembly (not in git)
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - name: Build the replay simulator
+        run: |
+          wasm-pack build crates/ev3-replay --release --target web --out-dir ../../site/replay/vm --no-pack
+          rm -f site/replay/vm/.gitignore
+          ls -la site/replay/vm
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
