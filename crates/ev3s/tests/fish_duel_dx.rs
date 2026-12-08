@@ -195,7 +195,31 @@ fn bots_play_a_round() {
     let (mut go_seen, mut reel_seen) = (false, false);
     let mut pushes = g.vm.lcd_pushes();
     let mut last_ev = String::new();
-    while g.num("tleft") > 0.0 && g.vm.time() < start + round + 5.0 {
+    let mut paused = false;
+    while g.num("tleft") > 0.0 && g.vm.time() < start + round + 9.0 {
+        // the center button pauses the round: nothing moves and the clock stands still
+        if !paused && g.vm.time() > start + 20.0 {
+            paused = true;
+            let at = g.vm.time();
+            g.press_center(at);
+            g.run(at + 0.5);
+            assert!(g.shows("暫停", 65, 44, 2) && g.shows("按中鍵繼續", 59, 73, 1), "pause sign\n{}", g.vm.lcd().to_ascii());
+            let before = (g.num("tleft"), g.arr("f_x"), g.arr("p_d"), g.arr("p_sc"), g.num("frames"), g.vm.lcd().as_bytes().to_vec());
+            // the reels are free while paused: turning them changes nothing
+            for m in [1u8, 2] {
+                let deg = g.vm.motor(m).degrees;
+                g.vm.set_motor_position(m, deg + 90.0);
+            }
+            g.run(at + 3.0);
+            let after = (g.num("tleft"), g.arr("f_x"), g.arr("p_d"), g.arr("p_sc"), g.num("frames"), g.vm.lcd().as_bytes().to_vec());
+            assert!(before == after, "the game stands still while paused");
+            g.press_center(at + 3.0);
+            g.run(at + 3.4);
+            let (tl, d) = (g.num("tleft"), g.arr("p_d"));
+            assert!(tl < before.0 && tl > before.0 - 0.6, "the clock goes on where it stopped: {} -> {tl}", before.0);
+            assert!((0..2).all(|p| (d[p] - before.2[p]).abs() < 12.0), "hooks stay where they were: {:?} -> {d:?}", before.2);
+            assert!(!g.shows("暫停", 65, 44, 2), "pause sign gone");
+        }
         let t = g.vm.time() + 0.02;
         g.run(t);
         for b in bots.iter_mut() {
@@ -226,6 +250,7 @@ fn bots_play_a_round() {
             assert!(lcd.pixel(5, 126), "sea bed missing at t={t}\n{}", lcd.to_ascii());
         }
     }
+    assert!(paused, "the pause was tried");
     let sc = g.arr("p_sc");
     let n = g.arr("p_n");
     assert!(hooked_seen && n[0] >= 3.0, "P1 lands fish: scores {sc:?}, fish {n:?}");

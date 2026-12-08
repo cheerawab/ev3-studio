@@ -13,6 +13,8 @@
 # program (.rbf), where the screen is shown once per frame. Exported to EV3-G it flickers.
 # length of a round in seconds
 var round_s = 60
+# seconds the round was paused (center button)
+var pause_t = 0
 # best score since the program started
 var best = 0
 # ---- fish: 4 slots. state -1 waiting, 0 swimming, 1 / 2 on P1 / P2's hook, 3 fleeing
@@ -873,9 +875,29 @@ forever:
     sfx = 11
     # ------------------------------------------------------------ the round
     timer(1).reset()
+    pause_t = 0
     while tleft > 0:
+        if button.center:
+            # pause: let go of the reels, show the picture with a sign, wait for the next press
+            motor.B.coast()
+            motor.C.coast()
+            pwb = 0
+            pwc = 0
+            timer(4).reset()
+            draw_game()
+            panel(47, 40, 84, 50)
+            screen.text("暫停", 65, 44, font=2)
+            screen.text("按中鍵繼續", 59, 73)
+            wait until not button.center
+            wait until button.center
+            wait until not button.center
+            # the clock, the animation and the reels go on from where they were
+            pause_t = pause_t + timer(4)
+            last = timer(2)
+            p_last[0] = motor.B.degrees
+            p_last[1] = motor.C.degrees
         frames = frames + 1
-        tleft = round_s - timer(1)
+        tleft = round_s - timer(1) + pause_t
         p_deg[0] = motor.B.degrees
         p_deg[1] = motor.C.degrees
         p_tch[0] = 0
