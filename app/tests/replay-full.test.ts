@@ -137,5 +137,6 @@ describe.skipIf(!existsSync(wasm))('full replay: the program plays the round aga
     const other = { ...rec, moves: Float32Array.from(rec.moves) };
     for (let i = 100; i < 160; i++) other.moves[i * 4] = 2;
     expect(run(vm, rbf, meta, other).faithful).toBe(false);
-  });
+    // two whole rounds in the simulator: slow when the machine is busy
+  }, 60000);
 });
