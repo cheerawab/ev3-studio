@@ -3,17 +3,18 @@
 Stage B (GUI: Tauri 2 + Svelte 5 + Blockly, core in WebAssembly) – done. Stage A (Rust core)
 details follow further below.
 
-## Fish Duel DX: background tune and a settings screen
-- Tune: 32 notes played by the sound thread between jingles (volume 25, faster in the last 15 s,
-  silent while paused). The final `else:` of the jingle chain became `elif cur == 13:`.
-- Settings (RIGHT on the title; UP/DOWN row, LEFT/RIGHT change, CENTER back): round time
-  60/90/30 s, tune, jingles, shark. Kept until the program ends (nothing is stored on the brick).
-- They travel in the low 5 bits of `rp_seed`, so the full replay plays with the same settings
-  without a change of format; the small QR code says the round length in its format number
-  (1, 3, 5 = 60, 90, 30 s) and the page's director follows it (`ROUND`, `TOTAL` are set by
-  `decode`). Test `settings_change_the_round` (menu, 30 s round, no shark, no tune, replay equal).
-- A 90 s round was only run once in the simulator (3 pages with sparse moves); real play will
-  need more pages. The event replay has no tune.
+## What EV3 Studio is (the owner's definition, December 2026)
+A replacement of EV3 Lab (EV3-G): a simpler interface and quicker ways to work. Apart from
+complex logic, basic programs are meant to go both ways between EV3 Studio and EV3 Lab.
+Games and their web pages are not part of this repository.
+
+## The fishing game moved out
+Fish Duel DX (generator, game file, replay page with its GitHub Pages workflow, the replay
+simulator crate `ev3-replay`, its tests and tools) is now in https://github.com/cheerawab/fishing-dx,
+which takes the language, compiler and simulator from here as git dependencies. What it needed
+from EV3 Studio stays here: Chinese text (`ev3-glyphs`), `Vm::set_global_f32` / `set_array_f32`,
+`instructions_per_second`, `run-sim --json` tones, `dump_fonts`. The notes of that work are in
+that repository's NOTES.md. `examples/` keeps hello, motor_touch, dino and fishing.
 
 ## Panning a big program was jerky: off-screen blocks are no longer painted
 - Measured in Chrome with Fish Duel DX (6,343 Blockly blocks with the value blocks, 54,574 SVG
@@ -40,106 +41,6 @@ details follow further below.
   (`v1`, `v2` ...; warning `ev3g.var_names` lists them). The owner's report "EV3 Lab cannot
   open the file, Chinese variable names or something else" is otherwise still open: no export
   of EV3 Studio has been confirmed in real EV3-G yet.
-
-## Job: Fish Duel DX – full replay from recorded moves (several pages of a big QR code)
-Owner's request: a general replay instead of one that acts out events; several QR codes, the
-web page asks for the next page ("掃完一個後要求按主機按鈕翻頁"). Built without the brick; a scan
-test program for the real LCD was handed over (2 px vs 3 px squares), result not known yet.
-
-- **Measured first** (`crates/ev3s/examples/dx_trace.rs`, hand-like players in the simulator):
-  the moves of a 60 s round need 380 (no tremor at all) to 870 bytes (wild spinning), about
-  550 for a normal player; close to what an arithmetic coder would reach. One QR code that
-  the LCD can show holds about 206 bytes, so one code is never enough: 2 to 5 pages.
-- **The game is now deterministic from the countdown on** (`tools/fish_duel_dx/replay.ev3s.in`,
-  inserted at `#@REPLAY`): ticks of 0.1 s (`tick()`: waits on timer 1, latches short touch
-  presses, leaves every second picture out when the brick is slow, never a tick), own random
-  numbers (`rnd()`, x = (75 x + 74) mod 65537, seed from the title screen's clock), no `sin`
-  in the logic, `reset_world()`. Inputs are read once per tick by `rp_sample()`: reel steps of
-  3 degrees (-60..60 per tick) and the two touch sensors.
-- **Recorder on the brick**: four bit streams (10 bits per number): reels = rest runs
-  (Exp-Golomb order 2) / change of the step as adaptive Rice code with escape; touch = ticks
-  until the next change. `rp_pack()` adds a header (format, program number, seed, ticks,
-  check value, stream lengths).
-- **Big QR code** (`tools/fish_duel_dx/qr10.py`, checked against the `qrcode` package):
-  version 10, level L, mask 0, four Reed-Solomon blocks, 2 x 2 pixels per square (114 px).
-  Link prefix + 334 characters = 167 numbers: seed % 1024, page * 32 + pages - 1, 165 numbers
-  of the recording. UP on the result screen; CENTER next page, LEFT back, DOWN returns to the
-  result screen (the small code on DOWN is still there, and also returns to the result screen
-  now). First page in the simulator: about 460,000 VM instructions.
-- **Replay = the same program**: started with LEFT + RIGHT held down it sets `rp_mode = 1`,
-  waits for `rp_log` (four numbers per tick) and `rp_seed`, then plays the round from them.
-  `crates/ev3-replay` (new, also WebAssembly for the page) does that in `ev3-vm` and returns a
-  film: LCD and brick light 10 times per second, all tones. `Vm::set_global_f32` /
-  `set_array_f32` are new. The program's `rp_check` (from scores and fish) must equal the
-  recorded one, else the page warns.
-- **Page** (`site/`, see `site/README.md`): `pages.js` (links, collecting pages, decoder),
-  `film.js`, `scan.js` (camera: `BarcodeDetector` or the vendored jsQR), `main.js` (both kinds
-  of replay in one player). Pages scanned with the phone's camera app one by one are kept in
-  localStorage for 30 minutes, so the in-page camera is optional. The program is found by its
-  number in `site/replay/programs/` (`build.py` writes the current one; `rp_prog` is the CRC
-  of the source).
-- Tests: the bot test plays on a slow simulated brick (pictures get left out), reads every page
-  with `rqrr`, decodes it, compares with the moves the game took, replays in a fresh VM (same
-  end state including the random number generator, all 600 pictures drawn), makes the film,
-  and keeps `site/replay/testdata/round.json` current (`FISH_DX_FIXTURE=1`). vitest
-  `replay-full.test.ts`: page collection, decoder, film through the WebAssembly build.
-  By hand: the page in Chrome (first page by link, the others through `scanned()`), jsQR on
-  the simulated page pictures (reads them also with low contrast, tilted, small; not with
-  heavy blur).
-- **Not tested**: everything on a real brick (does a phone read 2 px squares on the LCD; how
-  long a page takes; whether the brick keeps 10 ticks per second; whether its float results
-  equal the simulator's, which the replay needs: + - * / floor and % only, by design); the
-  camera in the page on any phone; iOS/Android video recording.
-- Older links (94 characters) still work; programs from before this change have no `rp_*`.
-- **Inputs are no longer fixed to motors B, C and touch 1, 2** (owner: 把寫死的BC12改掉). A
-  program lists its channels in one place (`CHANNELS` in `build.py`: `reel(expr, step)`,
-  `value(expr, step)`, `switch(expr)`, up to 8, any expression of the language);
-  `tools/fish_duel_dx/replay.py` makes the blocks that depend on them and inserts them into
-  `replay.ev3s.in`. The recording's header (format 2) lists the kind of every channel, so the
-  decoder (`site/replay/pages.js`), `ev3-replay` and the page know nothing about ports.
-  Second program as proof: `crates/ev3s/tests/data/replay_demo.ev3s` (distance, motor A, button
-  up, touch 3, reflected light; made by `python3 tools/fish_duel_dx/replay.py`), test
-  `replay_recorder.rs`; it found that a negative check number corrupted the header (now
-  `floor(abs(check)) % 1024`). Still specific to the fishing game: the page's title and texts.
-
-## Job: Fish Duel DX – pause, QR code of the round, replay web page
-Owner's requests: 按主機中間按鈕可以暫停遊戲; 加入 qr code 編碼器，遊戲結束後生成 QR code，可以生成遊戲回放影片.
-Decisions (asked): encoder only inside the game (not a new EV3 Studio block); page on GitHub
-Pages of this repo; built without waiting for a scan test on the real brick.
-
-- **Pause**: CENTER during the round. Reels coast, clock/animation/reel positions continue
-  where they were (`pause_t`, `last`, `p_last`).
-- **Event log**: the game records up to 44 events (`ev`, `log_ev`): fish landed (kind 0-3),
-  got away, eaten by the shark, shark starts to cross; each `((time step 0..91) * 7 + kind) * 2
-  + player`. The double-points switch moved before `player()` so points follow from the step.
-- **QR code on the brick** (DOWN on the result screen), all in the .ev3s language
-  (`tools/fish_duel_dx/qr.py` has the format, the small tables and a reference encoder that is
-  checked against the `qrcode` Python package): version 5, level L, mask 0, 3 x 3 pixels per
-  square (111 px). Content = `https://cheerawab.github.io/ev3-studio/#` (byte mode) + 94
-  characters 0-9 A-Z (alphanumeric mode) = 47 pairs: 2 scores, format + count, 44 events.
-  `qr_tables()` builds the XOR table and GF(256) log/exp tables on first use (the language has
-  no bit operations and big array literals make huge blocks), `make_qr()` fills the data
-  codewords and does the Reed-Solomon division, `draw_qr()` walks the data squares.
-  Simulator: about 194,000 VM instructions for the first code. Time on a real brick: unknown.
-- **Replay page** `site/` → <https://cheerawab.github.io/ev3-studio/> (workflow
-  `.github/workflows/pages.yml`, plain ES modules, no build step):
-  - `replay/game.gen.js`: the game's variables and blocks transpiled to JavaScript by
-    `tools/fish_duel_dx/webpage.py`, so the page draws with the same code as the brick;
-    `replay/data.gen.js`: the simulator's own fonts, the Chinese glyphs in use, the jingles;
-  - `replay/lcd.js`: port of the firmware drawing routines (from `crates/ev3-vm/src/lcd.rs`)
-    and of the compiler's text layout;
-  - `replay/director.js`: makes a round in which exactly the logged events happen at the logged
-    times; fish routes and hook movement between events are invented (same link = same film);
-  - `replay/main.js`: player, sound (WebAudio square waves), "製作影片" (MediaRecorder on the
-    canvas + sound, mp4 or webm depending on the browser).
-- Tests: the bot test presses DOWN, reads the QR code on the simulated LCD with the `rqrr`
-  crate and checks that the link equals scores + event log and that the events add up to the
-  scores; vitest `replay-site.test.ts` plays that link through the director (every event shown
-  within one time step, same scores, deterministic). By hand: OpenCV also reads the picture
-  (also blurred with low contrast); Chrome on macOS recorded a 72 s h264 + aac mp4.
-- **Not tested**: scanning the real LCD with a phone (contrast, 0.75 mm squares); how long
-  the brick needs for the code; Safari / iOS and Android video recording; more than 44 events
-  in a round are cut off (the page then shows the link's final scores at the end).
 
 ## Job: Chinese text on the screen (glyphs built into the compiler)
 Owner's request: 讓 EV3 Studio 可以自動轉換中文字.

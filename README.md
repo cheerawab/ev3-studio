@@ -2,6 +2,8 @@
 
 給 LEGO MINDSTORMS EV3 用的程式編輯器：比 EV3 Lab (EV3-G) 更快、更好懂。用 Rust 寫成，有桌面版（Windows / macOS）和瀏覽器版。
 
+EV3 Studio 的定位是 **EV3 Lab 的取代程式**：介面更簡單、操作更有效率。除了複雜的邏輯之外，基礎的程式應該能和 EV3 Lab 互通（匯出、匯入 `.ev3`）。
+
 > EV3 Studio 和 LEGO 集團沒有關係。LEGO、MINDSTORMS 是 LEGO 集團的商標。
 
 ![主畫面](docs/screenshots/main.png)
@@ -78,10 +80,8 @@ EV3 主機自己的字型只有英文、數字和符號。在 EV3 Studio 裡，`
 - 只有編譯成 `.rbf` 和模擬器會顯示中文；匯出成 EV3-G（`.ev3`）的版本在主機上是空白（EV3 Lab 的顯示積木做不到）。
 - 字形取自開源點陣字型「俐方體11號」（SIL OFL 1.1，詳見 `crates/ev3-glyphs/assets/README.md`）。
 
-### 範例遊戲：釣魚對決 DX
-`examples/fish_duel_dx.ev3s` 是用 EV3 Studio 寫的雙人釣魚遊戲（馬達 B、C 當捲線器，觸碰感測器 1、2 提竿）。比賽中按主機中鍵可以暫停；結束後在結果畫面按下鍵，螢幕會出現 QR code，用手機掃描就能在 <https://cheerawab.github.io/ev3-studio/> 重看那一局，還能存成影片。QR code 是主機自己算出來的（Reed-Solomon 編碼也是用這個語言寫的）；回放是依 QR code 裡的比賽紀錄重建的。產生器和網頁原始碼在 `tools/fish_duel_dx/` 和 `site/`。
-
-結果畫面按上鍵是「完整回放」：遊戲把兩位玩家每 0.1 秒的操作（捲線器轉了幾格、有沒有按感測器）壓縮後記下來，分成幾張較密的 QR code（一局大約 2 到 5 張，網頁會提示按中鍵翻頁）。網頁拿到全部之後，用同一個遊戲程式在模擬器裡照著重玩一遍，所以畫面是重新算出來的，不是補的。這需要遊戲本身寫成「固定節拍、自己的亂數」，做法在 `tools/fish_duel_dx/replay.ev3s.in`，重播用的模擬器是 `crates/ev3-replay`。
+### 用 EV3 Studio 寫的遊戲：釣魚對決 DX
+雙人釣魚遊戲（含 QR code 回放網頁）原本放在這裡，現在有自己的 repo：<https://github.com/cheerawab/fishing-dx>。
 
 ### 主機字型
 模擬器內建一套 EV3 Studio 自己畫的像素字型。如果你有 EV3 主機的字型檔（`brick_font_2011_v1.3-regular.bmp` 等四個 .bmp），可以在「設定 → 主機字型」選擇，模擬器的字就會和主機一模一樣。
@@ -99,6 +99,10 @@ EV3 主機自己的字型只有英文、數字和符號。在 EV3 Studio 裡，`
 
 A programming environment for LEGO MINDSTORMS EV3 that is faster and easier to understand than
 EV3 Lab (EV3-G). Written in Rust; desktop app (Windows / macOS) and a browser version.
+
+EV3 Studio is meant as a **replacement of EV3 Lab**: a simpler interface and quicker ways to
+work. Apart from complex logic, basic programs should go both ways between the two (`.ev3`
+export and import).
 
 > EV3 Studio is not affiliated with the LEGO Group. LEGO and MINDSTORMS are trademarks of the LEGO Group.
 

@@ -29,7 +29,6 @@
 | `ev3s` | CLI: `check fmt build run-sim export-ev3 import-ev3 disasm upload` | all |
 | `ev3-blocks` | block catalog (72 block types, categories, colours, zh-Hant/en labels and hover help), IR ⇄ Blockly workspace JSON, span → node lookup, port inference (crates/ev3-blocks/README.md) | ev3-ir, serde_json |
 | `ev3-wasm` | WASM core of the GUI (wasm-bindgen): check / fmt / text⇄blocks / compile / simulate / export-ev3 / import-ev3 (crates/ev3-wasm/README.md) | all core crates |
-| `ev3-replay` | Plays a recorded round of a program again in `ev3-vm` and returns a film (LCD, light, tones); WebAssembly for the replay page in `site/` | `ev3-vm` |
 | `app/src-tauri` (`ev3-studio-app`) | Tauri 2 desktop shell: native dialogs, files + sidecar, SD-card folder, brick fonts, brick connection (USB/WiFi/serial, mock brick with `EV3_STUDIO_MOCK_BRICK=1`) | tauri, ev3-link (usb), ev3-vm |
 
 No global state anywhere; all public data types are `serde` types so the Tauri GUI can pass

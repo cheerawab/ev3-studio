@@ -1,5 +1,5 @@
 //! Prints EV3 Studio's own fallback fonts (normal, bold, large) as JSON:
-//! `[{"w": 8, "h": 9, "bits": "<hex>"}, ...]`. Used by tools/fish_duel_dx/webpage.py.
+//! `[{"w": 8, "h": 9, "bits": "<hex>"}, ...]`. For pages that draw brick text themselves (the fishing-dx replay page).
 
 fn main() {
     let fonts: Vec<String> = (0..3)

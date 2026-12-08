@@ -12,7 +12,6 @@ members = [
     "crates/ev3s",
     "crates/ev3-blocks",
     "crates/ev3-wasm",
-    "crates/ev3-replay",
     "app/src-tauri",
 ]
 
