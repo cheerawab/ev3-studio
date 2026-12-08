@@ -86,7 +86,7 @@ var rnd_x = 1
 # 0 = the players play and are recorded, 1 = the moves come from rp_log
 var rp_mode = 0
 # number of this program (build.py sets it), seed of the round, ticks recorded
-var rp_prog = 52754
+var rp_prog = 32482
 var rp_seed = 0
 var rp_n = 0
 var rp_check = 0
@@ -143,6 +143,12 @@ var x_cw = []
 # ---- sound and light requests
 var sfx = 0
 var cur = 0
+# background tune of the round: 32 notes in Hz (0 = rest), played one by one by the sound thread
+var mu_n = [392, 494, 587, 494, 659, 587, 494, 0, 440, 523, 659, 523, 587, 494, 392, 0, 392, 494, 587, 784, 740, 587, 659, 523, 494, 440, 392, 440, 392, 0, 294, 0]
+var mu_on = 0
+var mu_i = 0
+var mu_f = 0
+var mu_t = 0
 var led = -1
 # ---- scratch values of the blocks below
 var n1 = 0
@@ -1559,7 +1565,17 @@ def draw_qx():
 # ---- sounds play in their own thread, so a melody never stops the game
 thread:
     forever:
-        wait until sfx > 0
+        wait until sfx > 0 or mu_on == 1
+        if sfx == 0:
+            # one note of the tune, quieter than the jingles and faster in the last 15 s;
+            # a jingle cuts in at once and the tune goes on after it
+            mu_f = mu_n[mu_i]
+            mu_i = (mu_i + 1) % 32
+            mu_t = 0.3 - 0.08 * mult
+            timer(5).reset()
+            if mu_f > 0:
+                sound.tone(mu_f, mu_t * 0.8, volume=25, wait=False)
+            wait until sfx > 0 or timer(5) >= mu_t
         cur = sfx
         sfx = 0
         if cur == 1:
@@ -1612,7 +1628,7 @@ thread:
             sound.tone(1047, 0.15, volume=70)
             sound.tone(784, 0.15, volume=70)
             sound.tone(523, 0.4, volume=70)
-        else:
+        elif cur == 13:
             sound.tone(523, 0.12, volume=70)
             sound.tone(659, 0.12, volume=70)
             sound.tone(784, 0.12, volume=70)
@@ -1688,6 +1704,8 @@ forever:
                 screen.text(cnt, 81, 60, font=2)
         cnt = cnt - 1
     sfx = 11
+    mu_i = 0
+    mu_on = 1
     # ------------------------------------------------------------ the round
     while tleft > 0:
         if button.center and rp_mode == 0:
@@ -1696,6 +1714,7 @@ forever:
             motor.C.coast()
             pwb = 0
             pwc = 0
+            mu_on = 0
             draw_game()
             panel(47, 40, 84, 50)
             screen.text("暫停", 65, 44, font=2)
@@ -1705,6 +1724,7 @@ forever:
             wait until not button.center
             # the clock and the reels go on from where they were
             rp_resync()
+            mu_on = 1
         tick()
         rp_sample()
         p_tch[0] = rp_v[2]
@@ -1749,6 +1769,7 @@ forever:
     motor.B.coast()
     motor.C.coast()
     set_led(0)
+    mu_on = 0
     sfx = 12
     draw_game()
     panel(35, 52, 108, 30)

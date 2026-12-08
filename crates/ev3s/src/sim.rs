@@ -146,6 +146,7 @@ pub fn run_sim(a: SimArgs, lang: Lang) -> Result<(), String> {
         "led": vm.led(),
         "texts": vm.text_log().iter().rev().take(20).map(|t| serde_json::json!({"t": t.time, "x": t.x, "y": t.y, "text": t.text})).collect::<Vec<_>>(),
         "sounds": vm.sound_log().len(),
+        "tones": vm.sound_log().iter().filter(|s| s.frequency > 0).map(|s| serde_json::json!([s.time, s.frequency, s.duration_ms, s.volume])).collect::<Vec<_>>(),
     });
     if a.json {
         println!("{}", serde_json::to_string_pretty(&summary).unwrap());
