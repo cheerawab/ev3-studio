@@ -3,6 +3,20 @@
 Stage B (GUI: Tauri 2 + Svelte 5 + Blockly, core in WebAssembly) – done. Stage A (Rust core)
 details follow further below.
 
+## Panning a big program was jerky: off-screen blocks are no longer painted
+- Measured in Chrome with Fish Duel DX (6,343 Blockly blocks with the value blocks, 54,574 SVG
+  elements): each pan step took 67-91 ms (median, several runs), nearly all of it the browser
+  painting the whole SVG again; Blockly's own script was under 4 ms a frame.
+- `app/src/lib/blockly/cull.ts`: statement blocks away from the view (half a screen of margin) get
+  `display: none` on their own parts (class `ev3-off`); followed from `workspace.translate`, so it
+  keeps up with every pan and zoom step. A dragged stack is left alone. After: 8 ms a frame
+  (the screen's rate), also with real wheel events and a fast pan through the long stacks.
+- Checked in Chrome: nothing in view is hidden after panning, zooming out to 0.3, dragging a
+  74-block stack and dropping it. Not measured in the desktop app's own web view (WKWebView,
+  WebView2), and no automated test (vitest has no layout).
+- Not changed: opening the file still takes several seconds, and a zoom far out shows nearly
+  everything, so little can be skipped there.
+
 ## Fixes after the owner tried 0.1.2 on Windows
 - "Make a block" did nothing for a name with a space, a symbol or a leading digit, and made a
   second block for a name in use: both now say why (also for variables). Enter that confirms an

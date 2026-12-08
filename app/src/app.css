@@ -112,6 +112,8 @@ button { font: inherit; }
 .ev3-error > .blocklyPath { stroke: #e5383b !important; stroke-width: 3px !important; }
 .blocklyToolboxCategoryLabel, .blocklyTreeLabel { font-size: 13px; }
 .blocklyGridPattern line { stroke: var(--grid); }
+/* blocks away from the view are not painted (lib/blockly/cull.ts) */
+.ev3-off { display: none !important; }
 /* Selected/dragged block: a plain outline instead of zelos' Gaussian-blur glow filter. The SVG
    filter is re-rasterised on every pointer move, which made dragging big stacks (e.g. under
    "當程式開始") stutter in the macOS WebView (WKWebView) of the desktop app. */

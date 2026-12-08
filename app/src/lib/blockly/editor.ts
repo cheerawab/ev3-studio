@@ -11,6 +11,7 @@ import { localizedDefinitions, toolboxJson, parseParams, validName, type Catalog
 import { registerCatalog, blocksTheme, setDefinitions, setUndoTarget, withPermissiveChecks, shadowFor, type CallParam } from './register';
 import { declaredVariables, DECL_KINDS, type VarKind } from './fields';
 import { Patcher } from './patch';
+import { bindCulling, type Culler } from './cull';
 import { bindPinchZoom, zoomStep } from '../zoom';
 import { screenEdit, registerScreenSetter, SCREEN_KINDS, SCREEN_INPUTS, type ScreenShape } from '../screenEdit.svelte';
 
@@ -62,6 +63,8 @@ export class BlocksEditor {
   /** Unrounded workspace scale during a pinch (Blockly rounds the scale to 3 decimals). */
   private pinchScale: number | null = null;
   private unbindPinch: () => void;
+  /** Off-screen blocks are not painted (cull.ts). */
+  readonly culler: Culler;
 
   constructor(el: HTMLElement, opts: BlocksEditorOptions) {
     this.opts = opts;
@@ -98,6 +101,7 @@ export class BlocksEditor {
     }
     this.workspace.registerButtonCallback('EV3_NEW_BLOCK', () => void this.newMyBlock());
     this.workspace.addChangeListener((e) => this.onEvent(e));
+    this.culler = bindCulling(this.workspace);
     setUndoTarget({ onUndo: () => this.opts.onUndo(), onRedo: () => this.opts.onRedo() });
     registerScreenSetter((id, vals, phase) => this.setScreenValues(id, vals, phase));
     this.unbindPinch = bindPinchZoom(el, {
@@ -217,6 +221,8 @@ export class BlocksEditor {
       Blockly.Events.enable();
       this.loading = false;
     }
+    // events were off: the culler did not see the blocks change
+    this.culler.refresh();
     if (keepView) ws.scroll(sx, sy);
     else this.resetView();
     this.loadedOnce = true;
@@ -264,6 +270,7 @@ export class BlocksEditor {
     } finally {
       Blockly.Events.enable();
     }
+    this.culler.refresh();
   }
 
   setLang(lang: Lang): void {
@@ -332,6 +339,7 @@ export class BlocksEditor {
   dispose(): void {
     clearTimeout(this.timer);
     this.unbindPinch();
+    this.culler.dispose();
     registerScreenSetter(null);
     screenEdit.shape = null;
     setUndoTarget(null);
