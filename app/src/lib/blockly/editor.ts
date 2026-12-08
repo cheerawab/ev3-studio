@@ -6,7 +6,7 @@ import * as ZhHant from 'blockly/msg/zh-hant';
 import * as En from 'blockly/msg/en';
 import type { BlocksDoc, Diag, Lang, Ports } from '../types';
 import { t } from '../i18n';
-import { askText } from '../dialog';
+import { askText, showMessage } from '../dialog';
 import { localizedDefinitions, toolboxJson, parseParams, validName, type Catalog, type Json, type ToolboxBlock } from './catalog';
 import { registerCatalog, blocksTheme, setDefinitions, setUndoTarget, withPermissiveChecks, shadowFor, type CallParam } from './register';
 import { declaredVariables, DECL_KINDS, type VarKind } from './fields';
@@ -448,10 +448,13 @@ export class BlocksEditor {
     const name = (await askText(t(`blocks.ask_${kind}`), ''))?.trim();
     if (!name) return;
     if (!validName(name)) {
-      await askText(t('blocks.bad_name', { name }), '').catch(() => null);
+      await showMessage(t('blocks.bad_name', { name }));
       return;
     }
-    if (declaredVariables(this.workspace).some((v) => v.name === name)) return;
+    if (declaredVariables(this.workspace).some((v) => v.name === name)) {
+      await showMessage(t('blocks.dup_var', { name }));
+      return;
+    }
     const ws = this.workspace;
     let hat = ws.getTopBlocks(false).find((b) => b.type === 'ev3_vars') as Blockly.BlockSvg | undefined;
     Blockly.Events.setGroup(true);
@@ -471,7 +474,16 @@ export class BlocksEditor {
 
   private async newMyBlock(): Promise<void> {
     const name = (await askText(t('blocks.ask_block'), ''))?.trim();
-    if (!name || !validName(name)) return;
+    if (!name) return;
+    // say why nothing is made (a name with a space, a symbol or a leading digit; a name in use)
+    if (!validName(name)) {
+      await showMessage(t('blocks.bad_name', { name }));
+      return;
+    }
+    if (this.workspace.getBlocksByType('ev3_def', false).some((d) => d.getFieldValue('NAME') === name)) {
+      await showMessage(t('blocks.dup_block', { name }));
+      return;
+    }
     const ws = this.workspace;
     const box = ws.getBlocksBoundingBox();
     const x = Number.isFinite(box.right) ? box.right + 60 : 40;

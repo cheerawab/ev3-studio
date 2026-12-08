@@ -42,6 +42,11 @@ function build(message: string, withInput: boolean, def: string, withCancel = tr
     cancel.onclick = () => close(null);
     overlay.onclick = (e) => e.target === overlay && close(null);
     box.onkeydown = (e) => {
+      // Enter that only confirms the input method's choice (Chinese, Japanese ...) is not "OK"
+      if (e.isComposing || e.keyCode === 229) {
+        e.stopPropagation();
+        return;
+      }
       if (e.key === 'Enter') {
         e.preventDefault();
         close(input ? input.value : 'ok');
