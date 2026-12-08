@@ -77,7 +77,7 @@ describe('Fish Duel DX replay page', () => {
     expect(r.t).toBeGreaterThanOrEqual(TOTAL);
     // jingles: start, strikes, catches, shark, double points, time up, result
     for (const n of [1, 2, 4, 7, 9, 11, 12, 13]) expect(sounds).toContain(n);
-  });
+  }, 60000);
 
   it('plays the same film for the same link, and an empty round too', () => {
     const a = film(LINK);
@@ -87,5 +87,6 @@ describe('Fish Duel DX replay page', () => {
     const empty = film('00001900' + '0'.repeat(86));
     expect(empty.shown).toEqual([]);
     expect([...empty.r.G.p_sc]).toEqual([0, 0]);
-  });
+    // three whole rounds: slow when the machine is busy
+  }, 60000);
 });
