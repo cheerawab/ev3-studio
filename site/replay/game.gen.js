@@ -61,7 +61,7 @@ export function makeGame(screen, env) {
     tk_skip: 0,
     rnd_x: 1,
     rp_mode: 0,
-    rp_prog: 21625,
+    rp_prog: 52754,
     rp_seed: 0,
     rp_n: 0,
     rp_check: 0,
@@ -833,6 +833,7 @@ export function makeGame(screen, env) {
     screen.clear();
     screen.text("~~~~~~~~~~~~~~~~~~~~~~~~", G.wv - 8, 31, {font: 1});
     screen.text(".:'.,:.'.:'.,:.'.:'.,:.'", -4, 119, {invert: true});
+    screen.rect(172, 119, 6, 9, {fill: true});
     rocks();
     weed(26, 0);
     weed(77, 120);

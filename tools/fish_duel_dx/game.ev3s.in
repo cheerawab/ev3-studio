@@ -436,6 +436,8 @@ def draw_world():
     screen.clear()
     screen.text("~~~~~~~~~~~~~~~~~~~~~~~~", wv - 8, 31, font=1)
     screen.text(".:'.,:.'.:'.,:.'.:'.,:.'", -4, 119, invert=True)
+    # the row of text stops at x = 171 (a character that does not fit is left out): fill the rest
+    screen.rect(172, 119, 6, 9, fill=True)
     rocks()
     weed(26, 0)
     weed(77, 120)
