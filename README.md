@@ -78,6 +78,9 @@ EV3 主機自己的字型只有英文、數字和符號。在 EV3 Studio 裡，`
 - 只有編譯成 `.rbf` 和模擬器會顯示中文；匯出成 EV3-G（`.ev3`）的版本在主機上是空白（EV3 Lab 的顯示積木做不到）。
 - 字形取自開源點陣字型「俐方體11號」（SIL OFL 1.1，詳見 `crates/ev3-glyphs/assets/README.md`）。
 
+### 範例遊戲：釣魚對決 DX
+`examples/fish_duel_dx.ev3s` 是用 EV3 Studio 寫的雙人釣魚遊戲（馬達 B、C 當捲線器，觸碰感測器 1、2 提竿）。比賽中按主機中鍵可以暫停；結束後在結果畫面按下鍵，螢幕會出現 QR code，用手機掃描就能在 <https://cheerawab.github.io/ev3-studio/> 重看那一局，還能存成影片。QR code 是主機自己算出來的（Reed-Solomon 編碼也是用這個語言寫的）；回放是依 QR code 裡的比賽紀錄重建的。產生器和網頁原始碼在 `tools/fish_duel_dx/` 和 `site/`。
+
 ### 主機字型
 模擬器內建一套 EV3 Studio 自己畫的像素字型。如果你有 EV3 主機的字型檔（`brick_font_2011_v1.3-regular.bmp` 等四個 .bmp），可以在「設定 → 主機字型」選擇，模擬器的字就會和主機一模一樣。
 

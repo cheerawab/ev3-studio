@@ -26,7 +26,7 @@ use std::path::PathBuf;
 
 pub use lcd::{Lcd, LCD_BUFFER_SIZE, LCD_HEIGHT, LCD_WIDTH};
 pub use vm::Vm;
-pub use font::{FONT_FILES, FONT_SIZES};
+pub use font::{fallback_bitmap, FONT_FILES, FONT_SIZES};
 
 /// Simulator configuration. Every number marked "estimate" has not been measured on a brick.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -487,6 +487,14 @@ fn scale2x(src: &[u8; SHEET_ROWS]) -> [u16; 2 * SHEET_ROWS] {
     out
 }
 
+/// Bitmap of one of EV3 Studio's own fallback fonts (0 normal, 1 bold, 2 large, 3 tiny) in the
+/// firmware layout described in the module docs: (width, height, bytes). For tools that draw
+/// the same text outside the simulator (the Fish Duel DX replay page).
+pub fn fallback_bitmap(font: usize) -> (i16, i16, Vec<u8>) {
+    let f = &fallback().f[font.min(3)];
+    (f.width, f.height, f.bits.clone())
+}
+
 /// The original fallback fonts (same cell sizes as the brick fonts), see the module docs.
 pub fn fallback() -> Fonts {
     let sheet = parse_sheet(NORMAL_SHEET);

@@ -97,6 +97,27 @@ impl Game {
     }
 }
 
+/// Reads the QR code on the screen like a phone camera would (4x enlarged, white margin).
+fn read_qr(lcd: &ev3_vm::Lcd) -> Result<String, String> {
+    let (w, h) = (4 * 178 + 80, 4 * 128 + 80);
+    let mut img = rqrr::PreparedImage::prepare_from_greyscale(w, h, |x, y| {
+        let (px, py) = (x as i32 - 40, y as i32 - 40);
+        let on = px >= 0 && py >= 0 && lcd.pixel(px / 4, py / 4);
+        if on {
+            0
+        } else {
+            255
+        }
+    });
+    let grids = img.detect_grids();
+    let grid = grids.first().ok_or("no QR code found")?;
+    let (meta, content) = grid.decode().map_err(|e| format!("{e:?}"))?;
+    if meta.version.0 != 5 {
+        return Err(format!("version {} instead of 5", meta.version.0));
+    }
+    Ok(content)
+}
+
 /// A player: turns the reel towards the next fish, strikes, reels in. `speed` = hook speed in
 /// px/s, `sloppy` = strikes a little late.
 struct Bot {
@@ -186,8 +207,8 @@ fn bots_play_a_round() {
     assert!(t.contains(&"3".to_string()) && t.contains(&"1".to_string()), "countdown shown");
     let round = g.num("round_s") as f64;
     let mut bots = [
-        Bot { p: 0, depth: 0.0, speed: 46.0, sloppy: 0.02, press_until: 0.0, drop_kind: None, dropping: false, bait: true },
-        Bot { p: 1, depth: 0.0, speed: 50.0, sloppy: 0.03, press_until: 0.0, drop_kind: Some(2.0), dropping: false, bait: false },
+        Bot { p: 0, depth: 0.0, speed: 38.0, sloppy: 0.02, press_until: 0.0, drop_kind: None, dropping: false, bait: true },
+        Bot { p: 1, depth: 0.0, speed: 40.0, sloppy: 0.03, press_until: 0.0, drop_kind: Some(2.0), dropping: false, bait: false },
     ];
     let start = g.vm.time();
     let (mut shark_seen, mut double_seen, mut hooked_seen) = (false, false, false);
@@ -281,10 +302,56 @@ fn bots_play_a_round() {
         let lines: Vec<String> = g.vm.sound_log().iter().map(|e| format!("{} {} {} {}", e.time, e.frequency, e.duration_ms, e.volume)).collect();
         std::fs::write(dir.join("sound.txt"), lines.join("\n")).unwrap();
     }
+    // DOWN on the result screen: the replay link as a QR code, worked out on the brick
+    g.run(end + 5.0);
+    assert!(g.shows("中鍵再玩 下鍵回放", 37, 104, 1) || { g.run(end + 5.25); g.shows("中鍵再玩 下鍵回放", 37, 104, 1) }, "hint\n{}", g.vm.lcd().to_ascii());
+    g.vm.set_button(BrickButton::Down, true);
+    g.run(end + 5.3);
+    g.vm.set_button(BrickButton::Down, false);
+    let (t0, i0) = (g.vm.time(), g.vm.instructions());
+    while !g.shows("看回放", 131, 46, 1) && g.vm.time() < t0 + 60.0 {
+        let t = g.vm.time() + 0.1;
+        g.run(t);
+    }
+    let (made_s, made_i) = (g.vm.time() - t0, g.vm.instructions() - i0);
+    eprintln!("QR code after {made_s:.1} s (simulated), {made_i} instructions");
+    assert!(made_s < 15.0, "QR code took {made_s} s");
+    // a QR reader finds the link in the picture ...
+    let link = read_qr(g.vm.lcd()).unwrap_or_else(|e| panic!("QR code not readable: {e}\n{}", g.vm.lcd().to_ascii()));
+    // ... and it says what happened in the round
+    let (ev, ev_n) = (g.arr("ev"), g.num("ev_n") as usize);
+    let mut pairs = vec![sc[0] as u32, sc[1] as u32, 45 + ev_n as u32];
+    pairs.extend((0..44).map(|i| if i < ev_n { ev[i] as u32 } else { 0 }));
+    const B36: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let payload: String = pairs.iter().flat_map(|v| [B36[(v / 36) as usize] as char, B36[(v % 36) as usize] as char]).collect();
+    assert_eq!(link, format!("https://cheerawab.github.io/ev3-studio/#{payload}"));
+    // (the log holds 44 events; these bots stay below that, so nothing is cut off)
+    assert!(ev_n > 8 && ev_n < 44, "{ev_n} events");
+    let (mut pts, mut fish, mut kinds) = ([0.0f32; 2], [0.0f32; 2], [0u32; 7]);
+    let mut last_step = 0;
+    for e in &ev[..ev_n] {
+        let e = *e as u32;
+        let (p, kind, step) = ((e % 2) as usize, (e / 2 % 7) as usize, e / 14);
+        assert!(step >= last_step && step < 92, "events are in time order");
+        last_step = step;
+        kinds[kind] += 1;
+        if kind < 4 {
+            pts[p] += [1.0, 2.0, 5.0, 8.0][kind] * if step >= 69 { 2.0 } else { 1.0 };
+            fish[p] += 1.0;
+        }
+    }
+    assert_eq!((pts.to_vec(), fish.to_vec()), (sc.clone(), n.clone()), "the events add up to the scores");
+    assert!(kinds[4] > 0 && kinds[5] > 0 && kinds[6] > 0, "got away / eaten / shark are in the log: {kinds:?}");
+    if let Some(dir) = &g.frames {
+        std::fs::write(dir.join("qr.png"), g.vm.lcd().to_png(4)).unwrap();
+        std::fs::write(dir.join("link.txt"), &link).unwrap();
+    }
     // back to the title and a second round starts
-    g.press_center(end + 6.0);
-    g.run(end + 7.0);
-    g.press_center(end + 7.5);
-    g.run(end + 11.0);
+    let end = g.vm.time();
+    g.press_center(end + 1.0);
+    g.run(end + 2.0);
+    assert!(g.shows("釣魚對決", 41, 41, 2), "title again\n{}", g.vm.lcd().to_ascii());
+    g.press_center(end + 2.5);
+    g.run(end + 6.0);
     assert!(g.num("tleft") > round as f32 - 3.0 && g.arr("p_sc") == vec![0.0, 0.0], "second round started");
 }

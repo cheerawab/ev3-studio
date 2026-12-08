@@ -3,6 +3,45 @@
 Stage B (GUI: Tauri 2 + Svelte 5 + Blockly, core in WebAssembly) – done. Stage A (Rust core)
 details follow further below.
 
+## Job: Fish Duel DX – pause, QR code of the round, replay web page
+Owner's requests: 按主機中間按鈕可以暫停遊戲; 加入 qr code 編碼器，遊戲結束後生成 QR code，可以生成遊戲回放影片.
+Decisions (asked): encoder only inside the game (not a new EV3 Studio block); page on GitHub
+Pages of this repo; built without waiting for a scan test on the real brick.
+
+- **Pause**: CENTER during the round. Reels coast, clock/animation/reel positions continue
+  where they were (`pause_t`, `last`, `p_last`).
+- **Event log**: the game records up to 44 events (`ev`, `log_ev`): fish landed (kind 0-3),
+  got away, eaten by the shark, shark starts to cross; each `((time step 0..91) * 7 + kind) * 2
+  + player`. The double-points switch moved before `player()` so points follow from the step.
+- **QR code on the brick** (DOWN on the result screen), all in the .ev3s language
+  (`tools/fish_duel_dx/qr.py` has the format, the small tables and a reference encoder that is
+  checked against the `qrcode` Python package): version 5, level L, mask 0, 3 x 3 pixels per
+  square (111 px). Content = `https://cheerawab.github.io/ev3-studio/#` (byte mode) + 94
+  characters 0-9 A-Z (alphanumeric mode) = 47 pairs: 2 scores, format + count, 44 events.
+  `qr_tables()` builds the XOR table and GF(256) log/exp tables on first use (the language has
+  no bit operations and big array literals make huge blocks), `make_qr()` fills the data
+  codewords and does the Reed-Solomon division, `draw_qr()` walks the data squares.
+  Simulator: about 194,000 VM instructions for the first code. Time on a real brick: unknown.
+- **Replay page** `site/` → <https://cheerawab.github.io/ev3-studio/> (workflow
+  `.github/workflows/pages.yml`, plain ES modules, no build step):
+  - `replay/game.gen.js`: the game's variables and blocks transpiled to JavaScript by
+    `tools/fish_duel_dx/webpage.py`, so the page draws with the same code as the brick;
+    `replay/data.gen.js`: the simulator's own fonts, the Chinese glyphs in use, the jingles;
+  - `replay/lcd.js`: port of the firmware drawing routines (from `crates/ev3-vm/src/lcd.rs`)
+    and of the compiler's text layout;
+  - `replay/director.js`: makes a round in which exactly the logged events happen at the logged
+    times; fish routes and hook movement between events are invented (same link = same film);
+  - `replay/main.js`: player, sound (WebAudio square waves), "製作影片" (MediaRecorder on the
+    canvas + sound, mp4 or webm depending on the browser).
+- Tests: the bot test presses DOWN, reads the QR code on the simulated LCD with the `rqrr`
+  crate and checks that the link equals scores + event log and that the events add up to the
+  scores; vitest `replay-site.test.ts` plays that link through the director (every event shown
+  within one time step, same scores, deterministic). By hand: OpenCV also reads the picture
+  (also blurred with low contrast); Chrome on macOS recorded a 72 s h264 + aac mp4.
+- **Not tested**: scanning the real LCD with a phone (contrast, 0.75 mm squares); how long
+  the brick needs for the code; Safari / iOS and Android video recording; more than 44 events
+  in a round are cut off (the page then shows the link's final scores at the end).
+
 ## Job: Chinese text on the screen (glyphs built into the compiler)
 Owner's request: 讓 EV3 Studio 可以自動轉換中文字.
 
