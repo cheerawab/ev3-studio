@@ -94,6 +94,14 @@ export class FieldEv3Var extends Blockly.FieldDropdown {
   }
 
   private menu(): Option[] {
+    // While a whole program is being built, every field asks for its menu several times (for its
+    // text and its screen-reader label) and each answer walks all declarations: a third of the
+    // loading time of a large program. Nothing keeps these menus (getOptions() never caches),
+    // and the field shows its value whatever the menu holds, so the value alone is enough here.
+    if (bulk > 0) {
+      const v = this.getValue();
+      return v ? [[v, v]] : [['?', '']];
+    }
     const b = this.getSourceBlock();
     const kinds = this.kinds ?? [];
     const names = [...enclosingParams(b), ...declaredVariables(mainWorkspace(b))]
@@ -118,10 +126,40 @@ export class FieldEv3Var extends Blockly.FieldDropdown {
   }
 }
 
+let bulk = 0;
+/**
+ * Call before building many blocks at once; call the returned function when done (in `finally`).
+ * In between, the variable menus hold only their own value.
+ */
+export function beginBulkLoad(): () => void {
+  bulk++;
+  let open = true;
+  return () => {
+    if (open) bulk--;
+    open = false;
+  };
+}
+
+/**
+ * Blockly recomputes a field's screen-reader label on every value change, also before the field
+ * has any element on the page; it finds that out by throwing an Error, thousands of times while a
+ * program is built (each throw captures a stack). Answer "nothing to label yet" without the throw.
+ */
+function quietAriaBeforeInit(): void {
+  type F = { recomputeAriaContext?: () => boolean; fieldGroup_?: unknown };
+  const proto = Blockly.Field.prototype as unknown as F;
+  const original = proto.recomputeAriaContext;
+  if (typeof original !== 'function') return; // another Blockly version: leave it alone
+  proto.recomputeAriaContext = function (this: F): boolean {
+    return this.fieldGroup_ ? original.call(this) : false;
+  };
+}
+
 let registered = false;
 export function registerFields(): void {
   if (registered) return;
   registered = true;
+  quietAriaBeforeInit();
   Blockly.fieldRegistry.register('field_ev3_dropdown', FieldEv3Dropdown);
   Blockly.fieldRegistry.register('field_ev3_var', FieldEv3Var);
 }

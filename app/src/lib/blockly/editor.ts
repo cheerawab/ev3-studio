@@ -9,7 +9,7 @@ import { t } from '../i18n';
 import { askText, showMessage } from '../dialog';
 import { localizedDefinitions, toolboxJson, parseParams, validName, type Catalog, type Json, type ToolboxBlock } from './catalog';
 import { registerCatalog, blocksTheme, setDefinitions, setUndoTarget, withPermissiveChecks, shadowFor, type CallParam } from './register';
-import { declaredVariables, DECL_KINDS, type VarKind } from './fields';
+import { beginBulkLoad, declaredVariables, DECL_KINDS, type VarKind } from './fields';
 import { Patcher } from './patch';
 import { RENDERER, registerRenderer } from './renderer';
 import { bindCulling, type Culler } from './cull';
@@ -197,6 +197,7 @@ export class BlocksEditor {
     this.alias.clear();
     let done = false;
     Blockly.Events.disable();
+    const endBulk = beginBulkLoad();
     try {
       ws.setResizesEnabled(false);
       if (incremental && this.loadedOnce && ws.getTopBlocks(false).length) {
@@ -219,6 +220,7 @@ export class BlocksEditor {
         );
       }
     } finally {
+      endBulk();
       ws.setResizesEnabled(true);
       Blockly.Events.enable();
       this.loading = false;
