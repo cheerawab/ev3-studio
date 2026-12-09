@@ -1035,7 +1035,7 @@ dependencies = [
 
 [[package]]
 name = "ev3-blocks"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "ev3-ir",
  "ev3-lang",
@@ -1045,14 +1045,14 @@ dependencies = [
 
 [[package]]
 name = "ev3-bytecode"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "ev3-compiler"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "ev3-bytecode",
  "ev3-glyphs",
@@ -1064,7 +1064,7 @@ dependencies = [
 
 [[package]]
 name = "ev3-ev3g"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "ev3-ir",
  "ev3-lang",
@@ -1075,11 +1075,11 @@ dependencies = [
 
 [[package]]
 name = "ev3-glyphs"
-version = "0.1.5"
+version = "0.1.6"
 
 [[package]]
 name = "ev3-ir"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "ev3-glyphs",
  "serde",
@@ -1088,14 +1088,14 @@ dependencies = [
 
 [[package]]
 name = "ev3-lang"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "ev3-ir",
 ]
 
 [[package]]
 name = "ev3-link"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "hidapi",
  "serde",
@@ -1103,7 +1103,7 @@ dependencies = [
 
 [[package]]
 name = "ev3-studio-app"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "ev3-link",
  "ev3-vm",
@@ -1119,7 +1119,7 @@ dependencies = [
 
 [[package]]
 name = "ev3-vm"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "ev3-bytecode",
  "png 0.17.16",
@@ -1128,7 +1128,7 @@ dependencies = [
 
 [[package]]
 name = "ev3-wasm"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "ev3-blocks",
  "ev3-bytecode",
@@ -1145,7 +1145,7 @@ dependencies = [
 
 [[package]]
 name = "ev3s"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "clap",
  "ev3-bytecode",
