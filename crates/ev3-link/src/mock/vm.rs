@@ -188,6 +188,22 @@ impl MockBrick {
                             let d = c.param()?;
                             mem.write(&d, &0.15f32.to_le_bytes())?;
                         }
+                        sub::GET_TBATT => {
+                            let d = c.param()?;
+                            mem.write(&d, &2.5f32.to_le_bytes())?;
+                        }
+                        sub::GET_IMOTOR => {
+                            let d = c.param()?;
+                            mem.write(&d, &0.0f32.to_le_bytes())?;
+                        }
+                        sub::GET_SDCARD => {
+                            let d = c.param()?;
+                            mem.write(&d, &[0])?;
+                            let d = c.param()?;
+                            mem.write(&d, &0i32.to_le_bytes())?;
+                            let d = c.param()?;
+                            mem.write(&d, &0i32.to_le_bytes())?;
+                        }
                         sub::GET_LBATT => {
                             let d = c.param()?;
                             mem.write(&d, &[self.battery_level])?;
@@ -240,8 +256,12 @@ impl MockBrick {
                     let ty = mem.value(&p, 1)?;
                     let p = c.param()?;
                     let mode = mem.value(&p, 1)?;
-                    if ty != 0 || mode != -1 {
-                        return Err(format!("opINPUT_READSI that changes type/mode ({ty}, {mode}) is not emulated"));
+                    if ty != 0 || !(-1..8).contains(&mode) {
+                        return Err(format!("opINPUT_READSI with type {ty} / mode {mode} is not emulated"));
+                    }
+                    // c_input.c cInputSetType: a mode other than MODE_KEEP switches the sensor
+                    if mode >= 0 && layer == 0 && (0..4).contains(&no) && self.sensors[no as usize].0 < 100 {
+                        self.sensors[no as usize].1 = mode as u8;
                     }
                     let v = if layer == 0 && (0..4).contains(&no) && self.sensors[no as usize].0 < 100 { self.sensors[no as usize].2 } else { f32::NAN };
                     let d = c.param()?;
@@ -259,6 +279,65 @@ impl MockBrick {
                     }
                     let d = c.param()?;
                     mem.write(&d, &count.to_le_bytes())?;
+                }
+                op::UI_BUTTON => {
+                    let p = c.param()?;
+                    let subcode = mem.value(&p, 1)?;
+                    if subcode != sub::PRESSED as i32 {
+                        return Err(format!("opUI_BUTTON sub-code {subcode} is not emulated"));
+                    }
+                    let p = c.param()?;
+                    let n = mem.value(&p, 1)?;
+                    let d = c.param()?;
+                    let held = (1..=6).contains(&n) && self.buttons[n as usize - 1];
+                    mem.write(&d, &[u8::from(held)])?;
+                }
+                op::PROGRAM_INFO => {
+                    let p = c.param()?;
+                    let subcode = mem.value(&p, 1)?;
+                    if subcode != sub::GET_STATUS as i32 {
+                        return Err(format!("opPROGRAM_INFO sub-code {subcode} is not emulated"));
+                    }
+                    let p = c.param()?;
+                    let slot = mem.value(&p, 2)?;
+                    let d = c.param()?;
+                    // OBJSTAT: RUNNING 0x10, STOPPED 0x40
+                    let st = if slot == USER_SLOT && self.running.is_some() { 0x10 } else { 0x40 };
+                    mem.write(&d, &[st])?;
+                }
+                op::MEMORY_READ => {
+                    let p = c.param()?;
+                    let slot = mem.value(&p, 2)?;
+                    let p = c.param()?;
+                    let obj = mem.value(&p, 2)?;
+                    let p = c.param()?;
+                    let offset = mem.value(&p, 4)?;
+                    let p = c.param()?;
+                    let size = mem.value(&p, 4)?;
+                    let d = c.param()?;
+                    // lms2012.c MemoryRead: only for a program that is not stopped; bytes past
+                    // the globals read as 0
+                    if slot == USER_SLOT && obj == 0 && self.running.is_some() && offset >= 0 && size >= 0 {
+                        let bytes: Vec<u8> = (0..size as usize).map(|i| self.program_memory.get(offset as usize + i).copied().unwrap_or(0)).collect();
+                        mem.write(&d, &bytes)?;
+                    }
+                }
+                op::MEMORY_USAGE => {
+                    let total = self.flash_kb as i32;
+                    let d = c.param()?;
+                    mem.write(&d, &total.to_le_bytes())?;
+                    let d = c.param()?;
+                    mem.write(&d, &(total - 300).max(0).to_le_bytes())?;
+                }
+                op::INFO => {
+                    let p = c.param()?;
+                    let subcode = mem.value(&p, 1)?;
+                    let d = c.param()?;
+                    match subcode as u8 {
+                        sub::GET_VOLUME => mem.write(&d, &[80])?,
+                        sub::GET_MINUTES => mem.write(&d, &[30])?,
+                        other => return Err(format!("opINFO sub-code {other} is not emulated")),
+                    }
                 }
                 op::COM_GET => {
                     let p = c.param()?;

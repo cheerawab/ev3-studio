@@ -96,6 +96,8 @@ pub struct MockBrick {
     brick_name: String,
     sensors: [(u8, u8, f32); 4],
     motors: [(u8, i8, i32); 4],
+    buttons: [bool; 6],
+    program_memory: Vec<u8>,
     flash_kb: u64,
     violations: Vec<String>,
     packets: Vec<Vec<u8>>,
@@ -127,6 +129,8 @@ impl MockBrick {
             brick_name: "EV3".into(),
             sensors: [(126, 0, 0.0); 4],
             motors: [(126, 0, 0); 4],
+            buttons: [false; 6],
+            program_memory: Vec::new(),
             flash_kb: 6 * 1024,
             violations: Vec::new(),
             packets: Vec::new(),
@@ -140,6 +144,23 @@ impl MockBrick {
         if let Some(s) = self.sensors.get_mut(port.wrapping_sub(1) as usize) {
             *s = (device_type, mode, value);
         }
+    }
+
+    /// Hold or release a brick button (0..=5 = up, enter, down, right, left, back).
+    pub fn set_button(&mut self, index: u8, pressed: bool) {
+        if let Some(b) = self.buttons.get_mut(index as usize) {
+            *b = pressed;
+        }
+    }
+
+    /// The global variables a running user program would have (read by opMEMORY_READ).
+    pub fn set_program_memory(&mut self, bytes: &[u8]) {
+        self.program_memory = bytes.to_vec();
+    }
+
+    /// Mode the sensor on `port` (1..=4) is in.
+    pub fn sensor_mode(&self, port: u8) -> Option<u8> {
+        self.sensors.get(port.wrapping_sub(1) as usize).map(|s| s.1)
     }
 
     /// Plug a device into motor port `index` (0..=3 = A..D): type, speed and rotation count.

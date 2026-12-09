@@ -133,6 +133,189 @@ pub fn parse_ports(globals: &[u8]) -> Result<PortsSnapshot> {
     })
 }
 
+/// The brick's six buttons and whether a user program runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrickButtons {
+    /// up, enter (centre), down, right, left, back: held right now
+    pub buttons: [bool; 6],
+    /// Raw status of the user program slot (lms2012.h `OBJSTAT`: 0x10 running, 0x20 waiting,
+    /// 0x40 stopped, 0x80 halted).
+    pub program: u8,
+    /// `program` says a user program is loaded and not stopped.
+    pub running: bool,
+}
+
+/// `OBJSTAT` STOPPED.
+pub const PROGRAM_STOPPED: u8 = 0x40;
+
+/// Buttons and program status: `opUI_BUTTON PRESSED n -> GV(n-1)` for n = 1..6 (bytecodes.h
+/// button numbers: 1 up, 2 enter, 3 down, 4 right, 5 left, 6 back; PRESSED reads the state
+/// and consumes nothing) and `opPROGRAM_INFO GET_STATUS USER_SLOT -> GV(6)`.
+pub fn buttons() -> DirectCommand {
+    let mut b = Bytecode::new();
+    for n in 1..=6u16 {
+        b.op(op::UI_BUTTON).lc0(sub::PRESSED as i8).lc0(n as i8).gv(n - 1);
+    }
+    b.op(op::PROGRAM_INFO).lc0(sub::GET_STATUS as i8).lc0(USER_SLOT as i8).gv(6);
+    DirectCommand::new(7, 0, b.into_bytes())
+}
+
+/// Parse the globals of a [`buttons`] reply.
+pub fn parse_buttons(globals: &[u8]) -> Result<BrickButtons> {
+    if globals.len() < 7 {
+        return Err(LinkError::Protocol(format!("buttons reply too short ({} bytes)", globals.len())));
+    }
+    let mut buttons = [false; 6];
+    for (i, b) in buttons.iter_mut().enumerate() {
+        *b = globals[i] != 0;
+    }
+    let program = globals[6];
+    Ok(BrickButtons { buttons, program, running: program != 0 && program != PROGRAM_STOPPED })
+}
+
+/// Slow-changing facts about the brick.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SystemInfo {
+    /// Hardware version, e.g. `V0.60`.
+    pub hardware: String,
+    /// Operating system, e.g. `Linux 2.6.33-rc4`.
+    pub os: String,
+    /// Firmware build number.
+    pub firmware_build: String,
+    /// Current drawn from the battery, amps.
+    pub battery_current: f32,
+    /// Battery temperature rise as the firmware estimates it, degrees C.
+    pub battery_temp: f32,
+    /// Current into the motors, amps.
+    pub motor_current: f32,
+    /// User memory, KB.
+    pub memory_total_kb: i32,
+    /// Free user memory, KB.
+    pub memory_free_kb: i32,
+    /// A microSD card is in the slot.
+    pub sd_present: bool,
+    /// Size of the card, KB.
+    pub sd_total_kb: i32,
+    /// Free on the card, KB.
+    pub sd_free_kb: i32,
+    /// Speaker volume 0..100.
+    pub volume: u8,
+    /// Minutes until the brick switches itself off (0 = never).
+    pub sleep_minutes: u8,
+}
+
+/// Global bytes of a [`system_info`] reply.
+pub const INFO_BYTES: u16 = 100;
+
+/// Versions, currents, memory, SD card, volume and sleep timer in one command (opUI_READ
+/// GET_HW_VERS / GET_OS_VERS / GET_FW_BUILD / GET_IBATT / GET_TBATT / GET_IMOTOR / GET_SDCARD,
+/// opMEMORY_USAGE, opINFO GET_VOLUME / GET_MINUTES).
+pub fn system_info() -> DirectCommand {
+    let mut b = Bytecode::new();
+    b.op(op::UI_READ).lc0(sub::GET_HW_VERS as i8).lc(16).gv(0);
+    b.op(op::UI_READ).lc0(sub::GET_OS_VERS as i8).lc(32).gv(16);
+    b.op(op::UI_READ).lc0(sub::GET_FW_BUILD as i8).lc(16).gv(48);
+    b.op(op::UI_READ).lc0(sub::GET_IBATT as i8).gv(64);
+    b.op(op::UI_READ).lc0(sub::GET_TBATT as i8).gv(68);
+    b.op(op::UI_READ).lc0(sub::GET_IMOTOR as i8).gv(72);
+    b.op(op::MEMORY_USAGE).gv(76).gv(80);
+    b.op(op::UI_READ).lc0(sub::GET_SDCARD as i8).gv(84).gv(88).gv(92);
+    b.op(op::INFO).lc0(sub::GET_VOLUME as i8).gv(96);
+    b.op(op::INFO).lc0(sub::GET_MINUTES as i8).gv(97);
+    DirectCommand::new(INFO_BYTES, 0, b.into_bytes())
+}
+
+/// Parse the globals of a [`system_info`] reply.
+pub fn parse_system_info(globals: &[u8]) -> Result<SystemInfo> {
+    if globals.len() < 98 {
+        return Err(LinkError::Protocol(format!("info reply too short ({} bytes)", globals.len())));
+    }
+    let f = |at: usize| {
+        let v = f32::from_le_bytes([globals[at], globals[at + 1], globals[at + 2], globals[at + 3]]);
+        if v.is_finite() {
+            v
+        } else {
+            0.0
+        }
+    };
+    let i = |at: usize| i32::from_le_bytes([globals[at], globals[at + 1], globals[at + 2], globals[at + 3]]);
+    Ok(SystemInfo {
+        hardware: parse_string(&globals[0..16]),
+        os: parse_string(&globals[16..48]),
+        firmware_build: parse_string(&globals[48..64]),
+        battery_current: f(64),
+        battery_temp: f(68),
+        motor_current: f(72),
+        memory_total_kb: i(76),
+        memory_free_kb: i(80),
+        sd_present: globals[84] != 0,
+        sd_total_kb: i(88),
+        sd_free_kb: i(92),
+        volume: globals[96],
+        sleep_minutes: globals[97],
+    })
+}
+
+/// Most bytes one [`memory_read`] asks for (the reply must fit one packet).
+pub const MEMORY_CHUNK: u16 = 512;
+
+/// Read `size` bytes of the running user program's global variables from `offset`:
+/// `opPROGRAM_INFO GET_STATUS USER_SLOT -> GV0(0)`, then `opMEMORY_READ USER_SLOT 0 offset size
+/// -> GV0(1)` (lms2012.c `MemoryRead`: object 0 = the globals). The status comes along because
+/// MEMORY_READ writes nothing for a stopped program and the reply buffer is not cleared between
+/// commands: without it, old bytes would look like variables. Parse with [`parse_memory`].
+pub fn memory_read(offset: u32, size: u16) -> DirectCommand {
+    let size = size.min(MEMORY_CHUNK);
+    let mut b = Bytecode::new();
+    b.op(op::PROGRAM_INFO).lc0(sub::GET_STATUS as i8).lc0(USER_SLOT as i8).gv(0);
+    b.op(op::MEMORY_READ).lc0(USER_SLOT as i8).lc0(0).lc(offset as i32).lc(size as i32).gv(1);
+    DirectCommand::new(size + 1, 0, b.into_bytes())
+}
+
+/// The bytes of a [`memory_read`] reply, or `None` when no program runs.
+pub fn parse_memory(globals: &[u8], size: u16) -> Result<Option<&[u8]>> {
+    if globals.len() < size as usize + 1 {
+        return Err(LinkError::Protocol(format!("memory reply too short ({} bytes)", globals.len())));
+    }
+    Ok((globals[0] != 0 && globals[0] != PROGRAM_STOPPED).then(|| &globals[1..=size as usize]))
+}
+
+/// Put the sensor on port `port` (0..3) into `mode` and read it there: `opINPUT_READSI 0 port
+/// 0 mode -> GV0(0)`. This CHANGES the sensor's mode: a running program that expects another
+/// mode reads different numbers afterwards.
+pub fn sensor_mode(port: u8, mode: u8) -> DirectCommand {
+    let mut b = Bytecode::new();
+    b.op(op::INPUT_READSI).lc0(0).lc0((port & 3) as i8).lc0(0).lc0((mode & 7) as i8).gv(0);
+    DirectCommand::new(4, 0, b.into_bytes())
+}
+
+/// Device file of the brick's LCD (lms2012.h `LCD_DEVICE_NAME`).
+pub const SCREEN_FILE: &str = "/dev/fb0";
+/// LCD size.
+pub const SCREEN_W: usize = 178;
+/// LCD height.
+pub const SCREEN_H: usize = 128;
+/// Bytes of the frame buffer: 128 rows of 60 bytes, three pixels in each byte.
+pub const SCREEN_BYTES: usize = 60 * SCREEN_H;
+
+/// The frame buffer as 178 x 128 bytes (1 = dark), or `None` when it is not one. Format from
+/// d_lcd.c `dLcdExec`: each byte holds three pixels, first pixel in the top bits (0xE0), then
+/// 0x1C, then 0x03; 60 bytes per row.
+pub fn decode_screen(fb: &[u8]) -> Option<Vec<u8>> {
+    if fb.len() < SCREEN_BYTES {
+        return None;
+    }
+    let mut out = vec![0u8; SCREEN_W * SCREEN_H];
+    for y in 0..SCREEN_H {
+        for x in 0..SCREEN_W {
+            let byte = fb[y * 60 + x / 3];
+            let mask = [0xE0u8, 0x1C, 0x03][x % 3];
+            out[y * SCREEN_W + x] = u8::from(byte & mask != 0);
+        }
+    }
+    Some(out)
+}
+
 /// Load `path` into the user slot and start it.
 ///
 /// This is the exact sequence of dev kit §4.2.1 ("Start program Demo"):
@@ -307,6 +490,49 @@ mod tests {
         assert_eq!(p.motors[3].device_type, 126);
         assert_eq!(p.battery, Battery { voltage: 7.5, level_percent: 64 });
         assert!(parse_ports(&g[..40]).is_err());
+    }
+
+    #[test]
+    fn buttons_info_memory_screen() {
+        let c = buttons();
+        assert_eq!(&c.code[..8], &[0x83, 0x09, 0x01, 0x60, 0x83, 0x09, 0x02, 0x61]);
+        assert_eq!(&c.code[c.code.len() - 4..], &[0x0C, 0x16, 0x01, 0x66]);
+        let b = parse_buttons(&[0, 1, 0, 0, 0, 1, 0x10]).unwrap();
+        assert_eq!((b.buttons, b.running), ([false, true, false, false, false, true], true));
+        assert!(!parse_buttons(&[0, 0, 0, 0, 0, 0, 0x40]).unwrap().running);
+        assert!(!parse_buttons(&[0; 7]).unwrap().running);
+        assert!(parse_buttons(&[0; 6]).is_err());
+
+        assert_eq!(system_info().globals, 100);
+        let mut g = vec![0u8; 100];
+        g[..5].copy_from_slice(b"V0.60");
+        g[16..21].copy_from_slice(b"Linux");
+        g[64..68].copy_from_slice(&0.18f32.to_le_bytes());
+        g[76..80].copy_from_slice(&5000i32.to_le_bytes());
+        g[80..84].copy_from_slice(&4200i32.to_le_bytes());
+        g[84] = 1;
+        g[96] = 60;
+        g[97] = 30;
+        let i = parse_system_info(&g).unwrap();
+        assert_eq!((i.hardware.as_str(), i.os.as_str(), i.memory_free_kb, i.sd_present, i.volume, i.sleep_minutes), ("V0.60", "Linux", 4200, true, 60, 30));
+        assert!((i.battery_current - 0.18).abs() < 1e-6);
+
+        // MEMORY_READ 1 0 LC1(40) LC1(64) GV0(0)
+        assert_eq!(memory_read(40, 64).code, vec![0x0C, 0x16, 0x01, 0x60, 0x7F, 0x01, 0x00, 0x81, 40, 0x81, 64, 0x61]);
+        assert_eq!(memory_read(0, 9999).globals, MEMORY_CHUNK + 1);
+        assert_eq!(parse_memory(&[0x10, 7, 8, 9], 3).unwrap(), Some(&[7u8, 8, 9][..]));
+        assert_eq!(parse_memory(&[0x40, 7, 8, 9], 3).unwrap(), None);
+        assert!(parse_memory(&[0x10, 7], 3).is_err());
+        assert_eq!(sensor_mode(2, 1).code, vec![0x9D, 0x00, 0x02, 0x00, 0x01, 0x60]);
+
+        let mut fb = vec![0u8; SCREEN_BYTES];
+        fb[0] = 0xE0; // pixel (0, 0)
+        fb[60 + 1] = 0x1C; // pixel (4, 1)
+        fb[127 * 60 + 59] = 0x03; // pixel (179, 127): outside the 178 columns
+        fb[127 * 60 + 59 - 1] = 0x03; // pixel (176, 127)
+        let s = decode_screen(&fb).unwrap();
+        assert_eq!((s[0], s[1], s[178 + 4], s[127 * 178 + 176], s.iter().map(|v| *v as u32).sum::<u32>()), (1, 0, 1, 1, 3));
+        assert!(decode_screen(&fb[..100]).is_none());
     }
 
     #[test]

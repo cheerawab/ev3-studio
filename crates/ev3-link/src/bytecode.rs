@@ -17,6 +17,14 @@ pub mod op {
     pub const PROGRAM_STOP: u8 = 0x02;
     /// opPROGRAM_START (PAR16 slot, PAR32 size, PAR32 ip, PAR8 debug)
     pub const PROGRAM_START: u8 = 0x03;
+    /// opPROGRAM_INFO
+    pub const PROGRAM_INFO: u8 = 0x0C;
+    /// opMEMORY_READ
+    pub const MEMORY_READ: u8 = 0x7F;
+    /// opUI_BUTTON
+    pub const UI_BUTTON: u8 = 0x83;
+    /// opMEMORY_USAGE
+    pub const MEMORY_USAGE: u8 = 0xC5;
     /// opMOVE32_32
     pub const MOVE32_32: u8 = 0x3A;
     /// opINFO
@@ -67,6 +75,20 @@ pub mod sub {
     pub const SOUND_BREAK: u8 = 0;
     /// opSOUND TONE
     pub const TONE: u8 = 1;
+    /// opPROGRAM_INFO GET_STATUS
+    pub const GET_STATUS: u8 = 22;
+    /// opUI_BUTTON PRESSED
+    pub const PRESSED: u8 = 9;
+    /// opUI_READ GET_TBATT (DATAF, battery temperature rise)
+    pub const GET_TBATT: u8 = 5;
+    /// opUI_READ GET_IMOTOR (DATAF amps)
+    pub const GET_IMOTOR: u8 = 7;
+    /// opUI_READ GET_SDCARD (present, total, free)
+    pub const GET_SDCARD: u8 = 30;
+    /// opINFO GET_VOLUME
+    pub const GET_VOLUME: u8 = 4;
+    /// opINFO GET_MINUTES (sleep timer)
+    pub const GET_MINUTES: u8 = 6;
     /// opINPUT_DEVICE GET_TYPEMODE
     pub const GET_TYPEMODE: u8 = 5;
     /// opINPUT_DEVICE READY_SI

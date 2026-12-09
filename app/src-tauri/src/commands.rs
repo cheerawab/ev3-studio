@@ -13,7 +13,9 @@ use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 
 use crate::brick::{self, BrickState, ConnectInfo, Kind, ScanResult, Status};
 use crate::error::{join_error, CmdError};
-use ev3_link::direct::PortsSnapshot;
+use crate::brick::Live;
+use ev3_link::direct::SystemInfo;
+use ev3_link::FileEntry;
 use crate::files::{self, OpenedFile, SavedText};
 
 /// Translated dialog texts from the frontend (dialogs are drawn by the OS, so the strings come
@@ -206,9 +208,61 @@ pub async fn brick_download_and_run(state: State<'_, BrickState>, project: Strin
 
 /// The eight ports and the battery, for the live view. `busy` while a download runs.
 #[tauri::command]
-pub async fn brick_ports(state: State<'_, BrickState>) -> Result<PortsSnapshot, CmdError> {
+pub async fn brick_ports(state: State<'_, BrickState>) -> Result<Live, CmdError> {
     let st = state.inner().clone();
     blocking(move || st.ports()).await
+}
+
+/// Versions, currents, memory, SD card, volume, sleep timer.
+#[tauri::command]
+pub async fn brick_info(state: State<'_, BrickState>) -> Result<SystemInfo, CmdError> {
+    let st = state.inner().clone();
+    blocking(move || st.info()).await
+}
+
+/// Bytes of the running program's global variables (null: no program runs).
+#[tauri::command]
+pub async fn brick_globals(state: State<'_, BrickState>, offset: u32, size: u32) -> Result<Option<Vec<u8>>, CmdError> {
+    let st = state.inner().clone();
+    blocking(move || st.globals(offset, size)).await
+}
+
+/// The LCD (178 x 128 bytes, 1 = dark) or null.
+#[tauri::command]
+pub async fn brick_screen(state: State<'_, BrickState>) -> Result<Option<Vec<u8>>, CmdError> {
+    let st = state.inner().clone();
+    blocking(move || st.screen()).await
+}
+
+#[tauri::command]
+pub async fn brick_sensor_mode(state: State<'_, BrickState>, port: u8, mode: u8) -> Result<f32, CmdError> {
+    let st = state.inner().clone();
+    blocking(move || st.sensor_mode(port, mode)).await
+}
+
+#[tauri::command]
+pub async fn brick_files(state: State<'_, BrickState>, path: String) -> Result<Vec<FileEntry>, CmdError> {
+    let st = state.inner().clone();
+    blocking(move || st.files(&path)).await
+}
+
+#[tauri::command]
+pub async fn brick_file_read(state: State<'_, BrickState>, path: String) -> Result<Vec<u8>, CmdError> {
+    let st = state.inner().clone();
+    blocking(move || st.file_read(&path)).await
+}
+
+#[tauri::command]
+pub async fn brick_file_delete(state: State<'_, BrickState>, path: String) -> Result<(), CmdError> {
+    let st = state.inner().clone();
+    blocking(move || st.file_delete(&path)).await
+}
+
+/// Start a program that is on the brick.
+#[tauri::command]
+pub async fn brick_run_path(state: State<'_, BrickState>, path: String) -> Result<(), CmdError> {
+    let st = state.inner().clone();
+    blocking(move || st.run_path(&path)).await
 }
 
 #[tauri::command]

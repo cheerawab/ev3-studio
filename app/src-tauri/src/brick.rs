@@ -11,7 +11,8 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use ev3_link::direct::PortsSnapshot;
+use ev3_link::direct::{BrickButtons, PortsSnapshot, SystemInfo};
+use ev3_link::FileEntry;
 use ev3_link::mock::{MockBrick, MockTransport};
 use ev3_link::{Brick, DiscoveredBrick, LinkError, SerialTransport, Transport, UsbBrickInfo, UsbTransport, WifiBeacon, WifiTransport};
 use serde::{Deserialize, Serialize};
@@ -71,6 +72,15 @@ pub struct ConnectInfo {
     pub voltage: f32,
     pub kind: Kind,
     pub id: String,
+}
+
+/// Answer of `ports`: the snapshot plus, when the brick answered that too, buttons and program.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Live {
+    #[serde(flatten)]
+    pub ports: PortsSnapshot,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<BrickButtons>,
 }
 
 /// Answer of `status`.
@@ -352,6 +362,7 @@ impl BrickState {
                 b.set_sensor(1, 16, 0, 1.0);
                 b.set_sensor(3, 29, 2, 5.0);
                 b.set_sensor(4, 30, 0, 23.4);
+                b.set_button(1, true);
                 b.set_brick_name(MOCK_NAME);
                 let shared = Arc::new(Mutex::new(MockTransport::new(b)));
                 (Box::new(SharedMock(shared.clone())), Some(shared), Kind::Usb, MOCK_ID.to_string(), REPLY_TIMEOUT)
@@ -413,15 +424,16 @@ impl BrickState {
         })
     }
 
-    /// What is on the eight ports right now. Never waits for a running transfer: `busy` then.
-    pub fn ports(&self) -> Result<PortsSnapshot, CmdError> {
+    /// For reads that are repeated (the live views): never waits for a running transfer,
+    /// answers `busy` instead.
+    fn peek<R>(&self, f: impl FnOnce(&mut DynBrick) -> ev3_link::Result<R>) -> Result<R, CmdError> {
         let Ok(mut conn) = self.inner.conn.try_lock() else {
             return Err(CmdError::new("busy", ""));
         };
         let Some(c) = conn.as_mut() else {
             return Err(CmdError::new("not_connected", ""));
         };
-        match c.brick.ports() {
+        match f(&mut c.brick) {
             Ok(r) => Ok(r),
             Err(e) => {
                 if link_lost(&e) {
@@ -432,6 +444,63 @@ impl BrickState {
                 Err(e.into())
             }
         }
+    }
+
+    /// What is on the eight ports right now, the buttons and whether a program runs. The
+    /// buttons are a second command: when the brick refuses it, the ports still arrive.
+    pub fn ports(&self) -> Result<Live, CmdError> {
+        self.peek(|b| {
+            let ports = b.ports()?;
+            let state = match b.buttons() {
+                Ok(s) => Some(s),
+                Err(LinkError::DirectFailed) | Err(LinkError::Protocol(_)) => None,
+                Err(e) => return Err(e),
+            };
+            Ok(Live { ports, state })
+        })
+    }
+
+    pub fn info(&self) -> Result<SystemInfo, CmdError> {
+        self.peek(|b| b.system_info())
+    }
+
+    /// Bytes of the running program's global variables; `None` when no program runs.
+    pub fn globals(&self, offset: u32, size: u32) -> Result<Option<Vec<u8>>, CmdError> {
+        self.peek(|b| b.read_globals(offset, size.min(8192)))
+    }
+
+    /// The LCD (178 x 128 bytes, 1 = dark), or `None` when the brick does not give it out.
+    pub fn screen(&self) -> Result<Option<Vec<u8>>, CmdError> {
+        self.peek(|b| b.screen())
+    }
+
+    /// Switch a sensor (port 1..=4) to another mode; returns the value there.
+    pub fn sensor_mode(&self, port: u8, mode: u8) -> Result<f32, CmdError> {
+        if !(1..=4).contains(&port) || mode > 7 {
+            return Err(CmdError::new("internal", "port or mode out of range"));
+        }
+        self.with_brick(|b| b.set_sensor_mode(port - 1, mode))
+    }
+
+    /// Files and folders of a brick folder (`../prjs/` ...).
+    pub fn files(&self, path: &str) -> Result<Vec<FileEntry>, CmdError> {
+        self.with_brick(|b| b.list_files(path))
+    }
+
+    pub fn file_read(&self, path: &str) -> Result<Vec<u8>, CmdError> {
+        self.with_brick(|b| b.read_file(path))
+    }
+
+    pub fn file_delete(&self, path: &str) -> Result<(), CmdError> {
+        self.with_brick(|b| b.delete_file(path))
+    }
+
+    /// Start a program that is already on the brick (stops the running one first).
+    pub fn run_path(&self, path: &str) -> Result<(), CmdError> {
+        self.with_brick(|b| {
+            b.stop_program()?;
+            b.run_program(path)
+        })
     }
 
     /// Stop the program running on the brick.
@@ -590,6 +659,28 @@ mod tests {
         assert_eq!(v["motors"][2], serde_json::json!({ "type": 7, "speed": 35, "degrees": -1240 }));
         assert_eq!(v["motors"][0]["type"], 126);
         assert_eq!(v["battery"]["level_percent"], 80);
+        assert_eq!(v["state"], serde_json::json!({ "buttons": [false, true, false, false, false, false], "program": 0x40, "running": false }));
+        let i = serde_json::to_value(st.info().unwrap()).unwrap();
+        assert_eq!((i["hardware"].as_str(), i["volume"].as_u64(), i["sd_present"].as_bool()), (Some("V0.60"), Some(80), Some(false)));
+        assert!(i["memory_free_kb"].as_i64().unwrap() > 1000);
+        // the screen: nothing to read on the mock until a frame buffer file is there
+        assert_eq!(st.screen().unwrap(), None);
+        // a sensor's mode changes only when asked to
+        assert_eq!(st.with_mock(|m| m.sensor_mode(3)).unwrap(), Some(2));
+        assert_eq!(st.sensor_mode(3, 0).unwrap(), 5.0);
+        assert_eq!(st.with_mock(|m| m.sensor_mode(3)).unwrap(), Some(0));
+        assert_eq!(st.sensor_mode(9, 0).unwrap_err().code, "internal");
+        // files: download one, list it, read it back, run it, read its variables, delete it
+        let path = st.download_and_run("Demo", "Demo", RBF, false).unwrap();
+        let list = st.files("../prjs/Demo").unwrap();
+        assert!(list.iter().any(|f| f.name == "Demo.rbf" && f.size as usize == RBF.len()), "{list:?}");
+        assert_eq!(st.file_read(&path).unwrap(), RBF);
+        assert_eq!(st.globals(0, 8).unwrap(), None, "nothing runs: no variables (not stale bytes)");
+        st.run_path(&path).unwrap();
+        assert!(st.ports().unwrap().state.unwrap().running);
+        assert_eq!(st.globals(2, 600).unwrap().map(|g| g.len()), Some(600));
+        st.file_delete(&path).unwrap();
+        assert!(!st.files("../prjs/Demo").unwrap().iter().any(|f| f.name == "Demo.rbf"));
         assert_eq!(st.with_mock(|m| m.violations().to_vec()).unwrap(), Vec::<String>::new());
         let k: Kind = serde_json::from_str("\"serial\"").unwrap();
         assert_eq!(k, Kind::Serial);

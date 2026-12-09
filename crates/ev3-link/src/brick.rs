@@ -348,6 +348,57 @@ impl<T: Transport> Brick<T> {
         direct::parse_ports(&reply.globals)
     }
 
+    /// The six buttons and whether a user program runs.
+    pub fn buttons(&mut self) -> Result<direct::BrickButtons> {
+        let reply = self.direct(&direct::buttons())?;
+        reply.ensure_ok()?;
+        direct::parse_buttons(&reply.globals)
+    }
+
+    /// Versions, currents, memory, SD card, volume, sleep timer.
+    pub fn system_info(&mut self) -> Result<direct::SystemInfo> {
+        let reply = self.direct(&direct::system_info())?;
+        reply.ensure_ok()?;
+        direct::parse_system_info(&reply.globals)
+    }
+
+    /// `size` bytes of the running user program's globals from `offset` (in chunks); `None`
+    /// when no program runs.
+    pub fn read_globals(&mut self, offset: u32, size: u32) -> Result<Option<Vec<u8>>> {
+        let mut out = Vec::with_capacity(size as usize);
+        while (out.len() as u32) < size {
+            let n = (size - out.len() as u32).min(direct::MEMORY_CHUNK as u32) as u16;
+            let reply = self.direct(&direct::memory_read(offset + out.len() as u32, n))?;
+            reply.ensure_ok()?;
+            match direct::parse_memory(&reply.globals, n)? {
+                Some(bytes) => out.extend_from_slice(bytes),
+                None => return Ok(None),
+            }
+        }
+        Ok(Some(out))
+    }
+
+    /// Switch the sensor on `port` (0..3) to `mode`; returns its value there.
+    pub fn set_sensor_mode(&mut self, port: u8, mode: u8) -> Result<f32> {
+        let reply = self.direct(&direct::sensor_mode(port, mode))?;
+        reply.ensure_ok()?;
+        if reply.globals.len() < 4 {
+            return Err(LinkError::Protocol("sensor reply too short".into()));
+        }
+        Ok(f32::from_le_bytes([reply.globals[0], reply.globals[1], reply.globals[2], reply.globals[3]]))
+    }
+
+    /// The LCD as 178 x 128 bytes (1 = dark). `None` when the brick does not hand its frame
+    /// buffer out as a file (the firmware has no command for the screen; reading the device
+    /// file is an attempt that depends on the brick's kernel).
+    pub fn screen(&mut self) -> Result<Option<Vec<u8>>> {
+        match self.read_file(direct::SCREEN_FILE) {
+            Ok(fb) => Ok(direct::decode_screen(&fb)),
+            Err(LinkError::System { .. }) | Err(LinkError::Protocol(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Firmware version string, e.g. `V1.10E`.
     pub fn firmware_version(&mut self) -> Result<String> {
         let reply = self.direct(&direct::firmware_version())?;
