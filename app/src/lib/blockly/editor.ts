@@ -11,6 +11,7 @@ import { localizedDefinitions, toolboxJson, parseParams, validName, type Catalog
 import { registerCatalog, blocksTheme, setDefinitions, setUndoTarget, withPermissiveChecks, shadowFor, type CallParam } from './register';
 import { declaredVariables, DECL_KINDS, type VarKind } from './fields';
 import { Patcher } from './patch';
+import { RENDERER, registerRenderer } from './renderer';
 import { bindCulling, type Culler } from './cull';
 import { bindPinchZoom, zoomStep } from '../zoom';
 import { screenEdit, registerScreenSetter, SCREEN_KINDS, SCREEN_INPUTS, type ScreenShape } from '../screenEdit.svelte';
@@ -74,12 +75,13 @@ export class BlocksEditor {
     Blockly.setLocale(LOCALES[this.lang]);
     setDefinitions(localizedDefinitions(this.catalog, this.lang));
     registerCatalog(this.catalog);
+    registerRenderer();
     const theme = blocksTheme(document.documentElement.dataset.theme === 'dark');
     Blockly.dialog.setPrompt((msg, def, cb) => {
       void askText(msg, def).then(cb);
     });
     this.workspace = Blockly.inject(el, {
-      renderer: 'zelos',
+      renderer: RENDERER,
       theme,
       toolbox: toolboxJson(this.catalog, this.lang, this.ports) as unknown as Blockly.utils.toolbox.ToolboxDefinition,
       media: './blockly-media/',
