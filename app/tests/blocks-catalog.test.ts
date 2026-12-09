@@ -25,9 +25,9 @@ describe('block catalog (frontend side)', () => {
     expect(String(motor.message0)).toContain('功率');
   });
 
-  it('has the eight categories in order with names in both languages', () => {
-    expect(cat.categories.map((c) => c.name['zh-Hant'])).toEqual(['動作', '感測', '控制', '運算', '變數', '螢幕', '聲音', '我的積木']);
-    expect(cat.categories.map((c) => c.name.en)).toEqual(['Motors', 'Sensors', 'Control', 'Operators', 'Variables', 'Display', 'Sound', 'My Blocks']);
+  it('has a category for each kind of device, then the general ones, with names in both languages', () => {
+    expect(cat.categories.map((c) => c.name['zh-Hant'])).toEqual(['大型馬達', '中型馬達', '雙馬達', '觸碰', '顏色', '超音波', '陀螺儀', '紅外線', '主機', '控制', '運算', '變數', '螢幕', '聲音', '我的積木']);
+    expect(cat.categories.map((c) => c.name.en)).toEqual(['Large motor', 'Medium motor', 'Drive', 'Touch', 'Colour', 'Ultrasonic', 'Gyro', 'Infrared', 'Brick', 'Control', 'Operators', 'Variables', 'Display', 'Sound', 'My Blocks']);
   });
 
   it('defaults ports of toolbox blocks to the configured devices', () => {
@@ -41,6 +41,13 @@ describe('block catalog (frontend side)', () => {
     expect(portFields('ev3_gyro', { PORT: '2' }, roles.ev3_gyro, ports)).toEqual({ PORT: '2' });
     expect(portFields('ev3_color', { PORT: '3' }, roles.ev3_color, ports)).toEqual({ PORT: '3' });
     expect(portFields('ev3_tank_on', { LEFT: 'B', RIGHT: 'C' }, roles.ev3_tank_on, P(['large', 'none', 'none', 'large'], ['none', 'none', 'none', 'none']))).toEqual({ LEFT: 'A', RIGHT: 'D' });
+    // a block of the medium motor category stays medium and takes the port with a medium motor
+    const mixed = P(['large', 'none', 'medium', 'none'], ['none', 'none', 'none', 'none']);
+    expect(portFields('ev3_motor_on', { PORT: 'A', KIND: 'MEDIUM' }, roles.ev3_motor_on, mixed)).toEqual({ PORT: 'C', KIND: 'MEDIUM' });
+    expect(portFields('ev3_motor_on', { PORT: 'B', KIND: 'LARGE' }, roles.ev3_motor_on, mixed)).toEqual({ PORT: 'A', KIND: 'LARGE' });
+    expect(portFields('ev3_motor_on', { PORT: 'A', KIND: 'MEDIUM' }, roles.ev3_motor_on, P(['large', 'none', 'none', 'none'], ['none', 'none', 'none', 'none']))).toEqual({ PORT: 'A', KIND: 'MEDIUM' });
+    expect(portFields('ev3_motor_read', { PORT: 'A' }, roles.ev3_motor_read, mixed, 'medium')).toEqual({ PORT: 'C' });
+    expect(portFields('ev3_motor_read', { PORT: 'B' }, roles.ev3_motor_read, mixed, 'large')).toEqual({ PORT: 'A' });
     // nothing configured: catalog defaults stay
     expect(portFields('ev3_motor_on', { PORT: 'B' }, roles.ev3_motor_on, P(['none', 'none', 'none', 'none'], ['none', 'none', 'none', 'none']))).toEqual({ PORT: 'B' });
   });

@@ -79,7 +79,9 @@ const MOTOR_LETTERS = ['A', 'B', 'C', 'D'];
 
 /**
  * Field values of a toolbox block adapted to the configured ports: a motor block uses its default
- * port if a motor is configured there, otherwise the first configured motor (and its kind);
+ * port if a motor is configured there, otherwise the first configured motor (and its kind); a
+ * motor block that names its kind (the large / medium motor categories) keeps that kind and takes
+ * a port with such a motor;
  * tank/steer use the first two configured motors; a sensor block uses the first port with that
  * sensor. Without a matching device the catalog default stays.
  */
@@ -88,6 +90,8 @@ export function portFields(
   fields: Record<string, unknown> | undefined,
   roles: PortRole[] | undefined,
   ports: Ports,
+  /** the motor kind of the category the block sits in (for motor blocks that do not name a kind) */
+  prefer?: 'large' | 'medium',
 ): Record<string, unknown> | undefined {
   if (!roles || roles.length === 0) return fields;
   const out: Record<string, unknown> = { ...(fields ?? {}) };
@@ -96,7 +100,16 @@ export function portFields(
   for (const r of roles) {
     const cur = typeof out[r.field] === 'string' ? (out[r.field] as string) : undefined;
     if (r.role === 'motor') {
-      const port = cur && motors.includes(cur) ? cur : motors[0];
+      const want = r.kindField && typeof out[r.kindField] === 'string' ? (out[r.kindField] as string) : undefined;
+      if (want) {
+        const dev = want === 'MEDIUM' ? 'medium' : 'large';
+        const same = MOTOR_LETTERS.filter((_, i) => ports.motors[i] === dev);
+        if (same.length) out[r.field] = cur && same.includes(cur) ? cur : same[0];
+        continue;
+      }
+      const liked = prefer ? MOTOR_LETTERS.filter((_, i) => ports.motors[i] === prefer) : [];
+      const pool = liked.length ? liked : motors;
+      const port = cur && pool.includes(cur) ? cur : pool[0];
       if (!port) continue;
       out[r.field] = port;
       if (r.kindField) out[r.kindField] = ports.motors[MOTOR_LETTERS.indexOf(port)] === 'medium' ? 'MEDIUM' : 'LARGE';
@@ -127,7 +140,7 @@ export function toolboxJson(c: Catalog, lang: Lang, ports: Ports): Json {
         contents: cat.contents.map((it) => {
           if (it.kind !== 'block') return it;
           const b = localize(it, msgs);
-          const f = portFields(b.type, b.fields, c.ports[b.type], ports);
+          const f = portFields(b.type, b.fields, c.ports[b.type], ports, cat.id === 'motor_medium' ? 'medium' : cat.id === 'motor_large' ? 'large' : undefined);
           return f ? { ...b, fields: f } : b;
         }),
       };

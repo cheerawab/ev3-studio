@@ -565,7 +565,7 @@ fn catalog_is_complete() {
         assert!(defined.contains(t), "toolbox {t} not defined");
     }
     let cats: Vec<&str> = c["categories"].as_array().unwrap().iter().map(|c| c["name"]["zh-Hant"].as_str().unwrap()).collect();
-    assert_eq!(cats, ["動作", "感測", "控制", "運算", "變數", "螢幕", "聲音", "我的積木"]);
+    assert_eq!(cats, ["大型馬達", "中型馬達", "雙馬達", "觸碰", "顏色", "超音波", "陀螺儀", "紅外線", "主機", "控制", "運算", "變數", "螢幕", "聲音", "我的積木"]);
     // every block style exists
     for b in c["blocks"].as_array().unwrap() {
         assert!(c["styles"].get(b["style"].as_str().unwrap()).is_some(), "{b}");
