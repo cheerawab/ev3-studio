@@ -23,6 +23,8 @@ pub mod op {
     pub const MEMORY_READ: u8 = 0x7F;
     /// opUI_BUTTON
     pub const UI_BUTTON: u8 = 0x83;
+    /// opARRAY
+    pub const ARRAY: u8 = 0xC1;
     /// opMEMORY_USAGE
     pub const MEMORY_USAGE: u8 = 0xC5;
     /// opMOVE32_32
@@ -75,6 +77,10 @@ pub mod sub {
     pub const SOUND_BREAK: u8 = 0;
     /// opSOUND TONE
     pub const TONE: u8 = 1;
+    /// opARRAY READ_CONTENT (program, handle, index, bytes -> bytes)
+    pub const READ_CONTENT: u8 = 13;
+    /// opARRAY READ_SIZE (program, handle -> bytes)
+    pub const READ_SIZE: u8 = 15;
     /// opPROGRAM_INFO GET_STATUS
     pub const GET_STATUS: u8 = 22;
     /// opUI_BUTTON PRESSED

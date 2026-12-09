@@ -79,6 +79,9 @@ impl Cursor<'_> {
     }
 }
 
+/// Start of the message of a command the brick refuses without the client being wrong.
+const REFUSED: &str = "refused:";
+
 impl MockBrick {
     pub(super) fn direct(&mut self, counter: u16, cmd: &DirectCommand) -> DirectReply {
         // cComDirectCommand: size and allocation checks; failure -> 3-byte error reply.
@@ -102,6 +105,9 @@ impl MockBrick {
         self.globals = mem.globals;
         let error = match result {
             Ok(()) => false,
+            // the firmware itself refuses these (FAILBREAK): a failed reply, but no mistake of
+            // the client's
+            Err(msg) if msg.starts_with(REFUSED) => true,
             Err(msg) => {
                 self.violations.push(format!("direct command: {msg}"));
                 true
@@ -320,6 +326,38 @@ impl MockBrick {
                     if slot == USER_SLOT && obj == 0 && self.running.is_some() && offset >= 0 && size >= 0 {
                         let bytes: Vec<u8> = (0..size as usize).map(|i| self.program_memory.get(offset as usize + i).copied().unwrap_or(0)).collect();
                         mem.write(&d, &bytes)?;
+                    }
+                }
+                op::ARRAY => {
+                    let p = c.param()?;
+                    let subcode = mem.value(&p, 1)? as u8;
+                    let p = c.param()?;
+                    let slot = mem.value(&p, 2)?;
+                    let p = c.param()?;
+                    let handle = mem.value(&p, 2)?;
+                    // c_memory.c: no such array = FAILBREAK (the direct command fails)
+                    let array = if slot == USER_SLOT && self.running.is_some() { self.program_arrays.get(&(handle as u16)) } else { None };
+                    let bytes: Option<Vec<u8>> = array.map(|a| a.iter().flat_map(|v| v.to_le_bytes()).collect());
+                    match subcode {
+                        sub::READ_SIZE => {
+                            let d = c.param()?;
+                            let Some(bytes) = bytes else { return Err(format!("{REFUSED} opARRAY READ_SIZE: no such array")) };
+                            mem.write(&d, &(bytes.len() as i32).to_le_bytes())?;
+                        }
+                        sub::READ_CONTENT => {
+                            let p = c.param()?;
+                            let index = mem.value(&p, 4)?;
+                            let p = c.param()?;
+                            let n = mem.value(&p, 4)?;
+                            let d = c.param()?;
+                            let Some(bytes) = bytes else { return Err(format!("{REFUSED} opARRAY READ_CONTENT: no such array")) };
+                            if index < 0 || n < 0 {
+                                return Err("opARRAY READ_CONTENT: negative index".into());
+                            }
+                            let out: Vec<u8> = (0..n as usize).map(|i| bytes.get(index as usize + i).copied().unwrap_or(0)).collect();
+                            mem.write(&d, &out)?;
+                        }
+                        other => return Err(format!("opARRAY sub-code {other} is not emulated")),
                     }
                 }
                 op::MEMORY_USAGE => {

@@ -14,7 +14,7 @@ use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 use crate::brick::{self, BrickState, ConnectInfo, Kind, ScanResult, Status};
 use crate::error::{join_error, CmdError};
 use crate::brick::Live;
-use ev3_link::direct::SystemInfo;
+use ev3_link::direct::{ListValue, SystemInfo};
 use ev3_link::FileEntry;
 use crate::files::{self, OpenedFile, SavedText};
 
@@ -225,6 +225,13 @@ pub async fn brick_info(state: State<'_, BrickState>) -> Result<SystemInfo, CmdE
 pub async fn brick_globals(state: State<'_, BrickState>, offset: u32, size: u32) -> Result<Option<Vec<u8>>, CmdError> {
     let st = state.inner().clone();
     blocking(move || st.globals(offset, size)).await
+}
+
+/// Length and first items of the running program's lists.
+#[tauri::command]
+pub async fn brick_lists(state: State<'_, BrickState>, handles: Vec<u16>) -> Result<Vec<Option<ListValue>>, CmdError> {
+    let st = state.inner().clone();
+    blocking(move || st.lists(&handles)).await
 }
 
 /// The LCD (178 x 128 bytes, 1 = dark) or null.

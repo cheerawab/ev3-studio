@@ -280,6 +280,52 @@ pub fn parse_memory(globals: &[u8], size: u16) -> Result<Option<&[u8]>> {
     Ok((globals[0] != 0 && globals[0] != PROGRAM_STOPPED).then(|| &globals[1..=size as usize]))
 }
 
+/// Items of a list read per [`lists`] command (the first ones; the length is always whole).
+pub const LIST_ITEMS: usize = 16;
+/// Lists one [`lists`] command asks for (the reply must fit one packet).
+pub const LISTS_PER_COMMAND: usize = 12;
+const LIST_SLOT: usize = 4 + 4 * LIST_ITEMS;
+
+/// A list of numbers of the running program.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ListValue {
+    /// Items in the list.
+    pub length: u32,
+    /// The first [`LIST_ITEMS`] of them.
+    pub items: Vec<f32>,
+}
+
+/// Length and first items of the user program's arrays `handles` (at most
+/// [`LISTS_PER_COMMAND`]): for each, `opARRAY READ_SIZE USER_SLOT handle -> GV` and `opARRAY
+/// READ_CONTENT USER_SLOT handle 0 64 -> GV` (c_memory.c: both take the program whose array it
+/// is, and READ_CONTENT fills what lies past the end with 0). A handle that is no array makes the
+/// whole command fail.
+pub fn lists(handles: &[u16]) -> DirectCommand {
+    let handles = &handles[..handles.len().min(LISTS_PER_COMMAND)];
+    let mut b = Bytecode::new();
+    for (i, h) in handles.iter().enumerate() {
+        let at = (i * LIST_SLOT) as u16;
+        b.op(op::ARRAY).lc0(sub::READ_SIZE as i8).lc0(USER_SLOT as i8).lc(*h as i32).gv(at);
+        b.op(op::ARRAY).lc0(sub::READ_CONTENT as i8).lc0(USER_SLOT as i8).lc(*h as i32).lc0(0).lc((4 * LIST_ITEMS) as i32).gv(at + 4);
+    }
+    DirectCommand::new((handles.len() * LIST_SLOT) as u16, 0, b.into_bytes())
+}
+
+/// Parse the globals of a [`lists`] reply for `n` handles (items are 4-byte floats).
+pub fn parse_lists(globals: &[u8], n: usize) -> Result<Vec<ListValue>> {
+    if globals.len() < n * LIST_SLOT {
+        return Err(LinkError::Protocol(format!("lists reply too short ({} bytes)", globals.len())));
+    }
+    Ok((0..n)
+        .map(|i| {
+            let g = &globals[i * LIST_SLOT..(i + 1) * LIST_SLOT];
+            let length = (i32::from_le_bytes([g[0], g[1], g[2], g[3]]).max(0) / 4) as u32;
+            let items = g[4..].as_chunks::<4>().0.iter().take((length as usize).min(LIST_ITEMS)).map(|c| f32::from_le_bytes(*c)).collect();
+            ListValue { length, items }
+        })
+        .collect())
+}
+
 /// Put the sensor on port `port` (0..3) into `mode` and read it there: `opINPUT_READSI 0 port
 /// 0 mode -> GV0(0)`. This CHANGES the sensor's mode: a running program that expects another
 /// mode reads different numbers afterwards.
@@ -523,6 +569,19 @@ mod tests {
         assert_eq!(parse_memory(&[0x10, 7, 8, 9], 3).unwrap(), Some(&[7u8, 8, 9][..]));
         assert_eq!(parse_memory(&[0x40, 7, 8, 9], 3).unwrap(), None);
         assert!(parse_memory(&[0x10, 7], 3).is_err());
+        // ARRAY READ_SIZE 1 LC1(300 -> LC2) GV0(0); ARRAY READ_CONTENT 1 h 0 LC1(64) GV0(4)
+        let c = lists(&[5]);
+        assert_eq!(c.code, vec![0xC1, 15, 1, 5, 0x60, 0xC1, 13, 1, 5, 0, 0x81, 64, 0x64]);
+        assert_eq!((c.globals, lists(&[1; 40]).globals), (68, 12 * 68));
+        let mut g = vec![0u8; 136];
+        g[0..4].copy_from_slice(&8i32.to_le_bytes());
+        g[4..8].copy_from_slice(&1.5f32.to_le_bytes());
+        g[8..12].copy_from_slice(&(-2.0f32).to_le_bytes());
+        g[68..72].copy_from_slice(&400i32.to_le_bytes());
+        let l = parse_lists(&g, 2).unwrap();
+        assert_eq!(l[0], ListValue { length: 2, items: vec![1.5, -2.0] });
+        assert_eq!((l[1].length, l[1].items.len()), (100, 16));
+        assert!(parse_lists(&g, 3).is_err());
         assert_eq!(sensor_mode(2, 1).code, vec![0x9D, 0x00, 0x02, 0x00, 0x01, 0x60]);
 
         let mut fb = vec![0u8; SCREEN_BYTES];

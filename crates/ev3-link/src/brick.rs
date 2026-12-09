@@ -378,6 +378,22 @@ impl<T: Transport> Brick<T> {
         Ok(Some(out))
     }
 
+    /// Length and first items of the running program's lists `handles` (the 2-byte values in
+    /// its globals). `None` for a group of lists the brick refused (no such array: the program
+    /// stopped or has not made the list yet).
+    pub fn read_lists(&mut self, handles: &[u16]) -> Result<Vec<Option<direct::ListValue>>> {
+        let mut out = Vec::with_capacity(handles.len());
+        for group in handles.chunks(direct::LISTS_PER_COMMAND) {
+            let reply = self.direct(&direct::lists(group))?;
+            if reply.ensure_ok().is_ok() {
+                out.extend(direct::parse_lists(&reply.globals, group.len())?.into_iter().map(Some));
+            } else {
+                out.extend(group.iter().map(|_| None));
+            }
+        }
+        Ok(out)
+    }
+
     /// Switch the sensor on `port` (0..3) to `mode`; returns its value there.
     pub fn set_sensor_mode(&mut self, port: u8, mode: u8) -> Result<f32> {
         let reply = self.direct(&direct::sensor_mode(port, mode))?;

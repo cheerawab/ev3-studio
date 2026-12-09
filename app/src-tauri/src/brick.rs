@@ -11,7 +11,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use ev3_link::direct::{BrickButtons, PortsSnapshot, SystemInfo};
+use ev3_link::direct::{BrickButtons, ListValue, PortsSnapshot, SystemInfo};
 use ev3_link::FileEntry;
 use ev3_link::mock::{MockBrick, MockTransport};
 use ev3_link::{Brick, DiscoveredBrick, LinkError, SerialTransport, Transport, UsbBrickInfo, UsbTransport, WifiBeacon, WifiTransport};
@@ -363,6 +363,7 @@ impl BrickState {
                 b.set_sensor(3, 29, 2, 5.0);
                 b.set_sensor(4, 30, 0, 23.4);
                 b.set_button(1, true);
+                b.set_program_array(3, &[1.0, 2.5]);
                 b.set_brick_name(MOCK_NAME);
                 let shared = Arc::new(Mutex::new(MockTransport::new(b)));
                 (Box::new(SharedMock(shared.clone())), Some(shared), Kind::Usb, MOCK_ID.to_string(), REPLY_TIMEOUT)
@@ -467,6 +468,11 @@ impl BrickState {
     /// Bytes of the running program's global variables; `None` when no program runs.
     pub fn globals(&self, offset: u32, size: u32) -> Result<Option<Vec<u8>>, CmdError> {
         self.peek(|b| b.read_globals(offset, size.min(8192)))
+    }
+
+    /// Length and first items of the running program's lists (by their handles).
+    pub fn lists(&self, handles: &[u16]) -> Result<Vec<Option<ListValue>>, CmdError> {
+        self.peek(|b| b.read_lists(&handles[..handles.len().min(256)]))
     }
 
     /// The LCD (178 x 128 bytes, 1 = dark), or `None` when the brick does not give it out.
@@ -679,6 +685,10 @@ mod tests {
         st.run_path(&path).unwrap();
         assert!(st.ports().unwrap().state.unwrap().running);
         assert_eq!(st.globals(2, 600).unwrap().map(|g| g.len()), Some(600));
+        let l = serde_json::to_value(st.lists(&[3, 9]).unwrap()).unwrap();
+        assert_eq!(l, serde_json::json!([null, null]), "one handle of the group is no list: the brick refuses the group");
+        let l = serde_json::to_value(st.lists(&[3]).unwrap()).unwrap();
+        assert_eq!(l, serde_json::json!([{ "length": 2, "items": [1.0, 2.5] }]));
         st.file_delete(&path).unwrap();
         assert!(!st.files("../prjs/Demo").unwrap().iter().any(|f| f.name == "Demo.rbf"));
         assert_eq!(st.with_mock(|m| m.violations().to_vec()).unwrap(), Vec::<String>::new());

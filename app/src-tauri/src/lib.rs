@@ -56,6 +56,7 @@ pub fn run() {
             commands::brick_ports,
             commands::brick_info,
             commands::brick_globals,
+            commands::brick_lists,
             commands::brick_screen,
             commands::brick_sensor_mode,
             commands::brick_files,

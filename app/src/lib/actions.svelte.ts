@@ -1,4 +1,5 @@
 // Toolbar / keyboard commands of the app shell.
+import { rememberProgram } from './platform/brickProgram.svelte';
 import { autoConnect } from './platform/autoConnect.svelte';
 import { app } from './state.svelte';
 import { core } from './core';
@@ -15,6 +16,8 @@ import { normalizeFontSize } from './editor/view';
 export const ui = $state({
   settingsOpen: false,
   brickOpen: false,
+  /** the brick's detail panel (system, variables, sensor modes, files, screen) */
+  brickPanel: false,
   diagnosticsOpen: true,
   toast: null as null | { text: string; kind: 'info' | 'ok' | 'error' },
   busy: '' as string,
@@ -122,8 +125,12 @@ export function compileNow(): Uint8Array | null {
     toast(t('msg.compile_errors', { n: r.diagnostics.filter((d) => d.severity === 'error').length }), 'error');
     return null;
   }
+  lastGlobals = r.globals;
   return r.rbf;
 }
+
+/** Variables of the program compileNow() made last (for the brick's variable view). */
+let lastGlobals: import('./core').GlobalSymbol[] = [];
 
 export async function compileRbf(): Promise<void> {
   const rbf = compileNow();
@@ -206,6 +213,7 @@ async function download(run: boolean): Promise<void> {
   ui.busy = t('msg.downloading');
   try {
     const path = await brick.downloadAndRun(name, name, rbf, run);
+    rememberProgram(path, name, lastGlobals);
     toast(t(run ? 'msg.downloaded' : 'msg.downloaded_only', { path }), 'ok');
   } catch (e) {
     toast(t('msg.download_failed', { err: String(e) }), 'error');

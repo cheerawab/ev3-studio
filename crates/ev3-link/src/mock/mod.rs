@@ -98,6 +98,7 @@ pub struct MockBrick {
     motors: [(u8, i8, i32); 4],
     buttons: [bool; 6],
     program_memory: Vec<u8>,
+    program_arrays: std::collections::HashMap<u16, Vec<f32>>,
     flash_kb: u64,
     violations: Vec<String>,
     packets: Vec<Vec<u8>>,
@@ -131,6 +132,7 @@ impl MockBrick {
             motors: [(126, 0, 0); 4],
             buttons: [false; 6],
             program_memory: Vec::new(),
+            program_arrays: Default::default(),
             flash_kb: 6 * 1024,
             violations: Vec::new(),
             packets: Vec::new(),
@@ -156,6 +158,11 @@ impl MockBrick {
     /// The global variables a running user program would have (read by opMEMORY_READ).
     pub fn set_program_memory(&mut self, bytes: &[u8]) {
         self.program_memory = bytes.to_vec();
+    }
+
+    /// An array the running user program would have under `handle` (read by opARRAY).
+    pub fn set_program_array(&mut self, handle: u16, items: &[f32]) {
+        self.program_arrays.insert(handle, items.to_vec());
     }
 
     /// Mode the sensor on `port` (1..=4) is in.

@@ -9,6 +9,10 @@
   import { MOTOR_PORTS, SENSOR_PORTS } from '../lib/types';
   import Radio from '@lucide/svelte/icons/radio';
   import BatteryMedium from '@lucide/svelte/icons/battery-medium';
+  import { ui } from '../lib/actions.svelte';
+
+  /** up, enter, down, right, left, back as the brick numbers them */
+  const BUTTON_KEYS = ['up', 'enter', 'down', 'right', 'left', 'back'];
 
   const tr = (k: string, a?: Record<string, string | number>) => t(k, a, app.lang);
 
@@ -96,9 +100,18 @@
             </div>
           {/each}
         </div>
+        {#if d.state}
+          <div class="state" data-testid="live-state">
+            <span class="prog" class:run={d.state.running}>{tr(d.state.running ? 'live.running' : 'live.stopped')}</span>
+            <span class="btns" title={tr('live.buttons')}>
+              {#each BUTTON_KEYS as k, i (k)}<span class="btn" class:on={d.state.buttons[i]}>{tr(`live.btn.${k}`)}</span>{/each}
+            </span>
+          </div>
+        {/if}
         <div class="foot">
           <span class="bat"><BatteryMedium size={15} aria-hidden="true" />{tr('live.battery', { pct: d.battery.level_percent, v: d.battery.voltage.toFixed(1) })}</span>
           <button onclick={apply} title={tr('live.apply_help')} data-testid="live-apply">{applied ? tr('live.applied') : tr('live.apply')}</button>
+          <button onclick={() => (ui.brickPanel = true)} title={tr('live.more_help')} data-testid="live-more">{tr('live.more')}</button>
         </div>
       {:else if !live.error}
         <div class="wait">{tr('live.waiting')}</div>
@@ -191,6 +204,45 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .state {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .prog {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    color: var(--muted, #637083);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .prog.run {
+    background: var(--ok-bg);
+    color: var(--ok, #2b9348);
+  }
+  .btns {
+    display: flex;
+    gap: 3px;
+    flex: 1;
+    justify-content: flex-end;
+  }
+  .btn {
+    min-width: 20px;
+    padding: 1px 4px;
+    border: 1px solid var(--border, #d9dee8);
+    border-radius: 5px;
+    text-align: center;
+    font-size: 11px;
+    color: var(--muted, #637083);
+  }
+  .btn.on {
+    border-color: var(--accent, #ff9f1a);
+    background: var(--accent, #ff9f1a);
+    color: #1f2933;
+    font-weight: 700;
   }
   .foot {
     display: flex;

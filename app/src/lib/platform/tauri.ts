@@ -1,7 +1,7 @@
 // Desktop platform: Tauri commands of app/src-tauri (native dialogs, files, SD-card folder, brick
 // fonts, brick connection). Errors `{code, detail}` become translated messages.
 import { invoke } from '@tauri-apps/api/core';
-import type { BrickApi, BrickInfo, BrickPorts, OpenedFile, Platform } from './types';
+import type { BrickApi, BrickFile, BrickList, BrickInfo, BrickPorts, BrickSystemInfo, OpenedFile, Platform } from './types';
 import { t } from '../i18n';
 import { brickState } from './brickState.svelte';
 
@@ -74,6 +74,44 @@ const brick: BrickApi = {
       }
       throw cmdError(e);
     }
+  },
+  info: () => call<BrickSystemInfo>('brick_info'),
+  async globals(offset, size) {
+    try {
+      const r = await invoke<number[] | null>('brick_globals', { offset, size });
+      return r ? new Uint8Array(r) : null;
+    } catch (e) {
+      if (e && typeof e === 'object' && 'code' in e && (e as CmdError).code === 'busy') return null;
+      throw cmdError(e);
+    }
+  },
+  async lists(handles) {
+    try {
+      return await invoke<(BrickList | null)[]>('brick_lists', { handles });
+    } catch (e) {
+      if (e && typeof e === 'object' && 'code' in e && (e as CmdError).code === 'busy') return null;
+      throw cmdError(e);
+    }
+  },
+  async screen() {
+    try {
+      const r = await invoke<number[] | null>('brick_screen');
+      return r ? new Uint8Array(r) : null;
+    } catch (e) {
+      if (e && typeof e === 'object' && 'code' in e && (e as CmdError).code === 'busy') return null;
+      throw cmdError(e);
+    }
+  },
+  sensorMode: (port, mode) => call<number>('brick_sensor_mode', { port, mode }),
+  files: (path) => call<BrickFile[]>('brick_files', { path }),
+  async fileRead(path) {
+    return new Uint8Array(await call<number[]>('brick_file_read', { path }));
+  },
+  async fileDelete(path) {
+    await call('brick_file_delete', { path });
+  },
+  async runPath(path) {
+    await call('brick_run_path', { path });
   },
 };
 

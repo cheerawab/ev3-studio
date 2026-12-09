@@ -23,6 +23,7 @@
   import { isResetStateKey, sim } from './lib/sim/controller.svelte';
   import { installSimKeys } from './lib/sim/keys.svelte';
   import SidePanel from './components/SidePanel.svelte';
+  import BrickPanel from './components/BrickPanel.svelte';
   import type { BlocksDoc } from './lib/types';
   import type { TextEditor as TextEditorClass } from './lib/editor/view';
 
@@ -159,6 +160,7 @@
 </div>
 
 {#if ui.settingsOpen}<Settings />{/if}
+{#if hasBrick}<BrickPanel open={ui.brickPanel} onClose={() => (ui.brickPanel = false)} />{/if}
 {#if hasBrick}<BrickDialog open={ui.brickOpen} onClose={() => (ui.brickOpen = false)} />{/if}
 {#if ui.toast}
   <div class="toast {ui.toast.kind}" role="status" data-testid="toast">{ui.toast.text}</div>
