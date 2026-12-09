@@ -5,6 +5,7 @@ import { app } from './state.svelte';
 import { core } from './core';
 import { t, setLang } from './i18n';
 import { platform } from './platform';
+import type { OpenedFile } from './platform/types';
 import { sim } from './sim/controller.svelte';
 import {
   loadProgram, persistAutosave, setMode, undo, redo, canonicalSource, analyzeNow, showDiagnostics, perf, onLangChanged,
@@ -21,6 +22,8 @@ export const ui = $state({
   diagnosticsOpen: true,
   toast: null as null | { text: string; kind: 'info' | 'ok' | 'error' },
   busy: '' as string,
+  /** text of the loading card over the window ('' = none) */
+  loading: '' as string,
 });
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -65,6 +68,24 @@ function parseSidecar(text: string | null): Sidecar | null {
   }
 }
 
+/**
+ * Shows the loading card with `text`, lets the window draw it, then runs `work`. Building the
+ * blocks of a large program blocks the window for seconds; without the drawn card it looks hung.
+ */
+export async function withLoading<R>(text: string, work: () => R | Promise<R>): Promise<R> {
+  ui.loading = text;
+  try {
+    // after the next drawn frame; a hidden window draws no frames, so never wait longer than 150 ms
+    await new Promise<void>((done) => {
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(done, 0));
+      setTimeout(done, 150);
+    });
+    return await work();
+  } finally {
+    ui.loading = '';
+  }
+}
+
 export async function newProgram(): Promise<void> {
   if (!(await confirmDiscard())) return;
   sim.stop();
@@ -83,6 +104,10 @@ export async function openFile(): Promise<void> {
   }
   if (!f) return;
   sim.stop();
+  await withLoading(t('msg.loading', { name: f.name }), () => openLoaded(f));
+}
+
+function openLoaded(f: OpenedFile): void {
   if (/\.ev3$/i.test(f.name)) {
     const r = core.importEv3(f.bytes);
     if (r.error || r.text === undefined) {

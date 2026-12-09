@@ -15,7 +15,7 @@
   import { t, setLang } from './lib/i18n';
   import { initPlatform, isDesktop, platform } from './lib/platform';
   import {
-    attachBlocks, attachText, onBlocksChange, onTextChange, loadProgram, restoreAutosave, persistAutosave, perf, docState,
+    attachBlocks, attachText, onBlocksChange, onTextChange, loadProgram, restoreAutosave, persistAutosave, holdAutosave, perf, docState,
     resizeBlocks, onPortsChanged, undo, redo, blocksText, type BlocksEditorLike,
   } from './lib/doc.svelte';
   import * as act from './lib/actions.svelte';
@@ -116,10 +116,16 @@
       void act.autoConnectAtStart(); // the development page's pretend brick
     }
     if (saved) {
-      loadProgram(saved.source, { fileName: saved.fileName, filePath: saved.filePath ?? null, layout: saved.layout, ports: saved.ports });
-      app.dirty = true; // still not saved to a file
-      persistAutosave();
-      app.status = t('msg.restored');
+      // the card first: a large program takes seconds to become blocks
+      // until it is loaded, the empty editors must not be saved over it
+      holdAutosave(true);
+      void act.withLoading(t('msg.loading', { name: saved.fileName }), () => {
+        holdAutosave(false);
+        loadProgram(saved.source, { fileName: saved.fileName, filePath: saved.filePath ?? null, layout: saved.layout, ports: saved.ports });
+        app.dirty = true; // still not saved to a file
+        persistAutosave();
+        app.status = t('msg.restored');
+      });
     } else {
       loadProgram('', { fileName: t('file.untitled') + '.ev3s' });
     }
@@ -162,6 +168,11 @@
 {#if ui.settingsOpen}<Settings />{/if}
 {#if hasBrick}<BrickPanel open={ui.brickPanel} onClose={() => (ui.brickPanel = false)} />{/if}
 {#if hasBrick}<BrickDialog open={ui.brickOpen} onClose={() => (ui.brickOpen = false)} />{/if}
+{#if ui.loading}
+  <div class="loading" role="status" aria-live="polite" data-testid="loading">
+    <div class="card"><span class="spin" aria-hidden="true"></span>{ui.loading}</div>
+  </div>
+{/if}
 {#if ui.toast}
   <div class="toast {ui.toast.kind}" role="status" data-testid="toast">{ui.toast.text}</div>
 {/if}
@@ -182,6 +193,11 @@
   .right { overflow: auto; border-left: 1px solid var(--border); background: var(--panel); }
   .toast { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px;
     background: #2f3a4a; color: #fff; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.25); z-index: 200; max-width: 80vw; }
+  .loading { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(20, 28, 40, 0.35); z-index: 300; cursor: progress; }
+  .loading .card { display: flex; align-items: center; gap: 12px; padding: 16px 22px; border-radius: 12px; background: var(--panel); color: var(--text);
+    font-size: 15px; box-shadow: 0 12px 40px rgba(0,0,0,.3); max-width: 80vw; }
+  .spin { width: 20px; height: 20px; flex: none; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--accent, #ff9f1a); animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .toast.ok { background: #2b7a3f; }
   .toast.error { background: #c0262a; }
   @media (max-width: 1100px) {

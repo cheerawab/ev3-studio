@@ -94,7 +94,14 @@ export function analyzeNow(): void {
   showDiagnostics(r.diagnostics);
 }
 
+/** True while the work of the last session waits to be loaded: nothing may be written over it. */
+let autosaveHeld = false;
+export function holdAutosave(held: boolean): void {
+  autosaveHeld = held;
+}
+
 function persist(): void {
+  if (autosaveHeld) return;
   try {
     localStorage.setItem(
       'ev3studio.autosave',
