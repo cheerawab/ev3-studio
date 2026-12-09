@@ -12,7 +12,13 @@
   import ColorControl from './sim/ColorControl.svelte';
   import SliderControl from './sim/SliderControl.svelte';
   import GyroControl from './sim/GyroControl.svelte';
+  import KeyChip from './sim/KeyChip.svelte';
+  import { keys } from '../lib/sim/keys.svelte';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+  import RotateCw from '@lucide/svelte/icons/rotate-cw';
+  import Keyboard from '@lucide/svelte/icons/keyboard';
+  import Minus from '@lucide/svelte/icons/minus';
+  import Plus from '@lucide/svelte/icons/plus';
 
   const tr = (k: string, a?: Record<string, string | number>) => t(k, a, app.lang);
 
@@ -53,6 +59,15 @@
         </div>
         {#if dev !== 'none'}
           <MotorControl index={i} />
+          {#if keys.bind.on}
+            <div class="keys" title={tr('sim.keys.help')}>
+              <Keyboard size={14} aria-hidden="true" />
+              <RotateCcw size={12} aria-hidden="true" />
+              <KeyChip kind="motor" index={i} slot={0} label={tr('sim.keys.motor0', { port })} />
+              <KeyChip kind="motor" index={i} slot={1} label={tr('sim.keys.motor1', { port })} />
+              <RotateCw size={12} aria-hidden="true" />
+            </div>
+          {/if}
         {/if}
         {#if sim.motorTypePending(i)}
           <div class="pending">{tr('sim.motor.pending')}</div>
@@ -115,6 +130,19 @@
           />
         {:else if dev === 'gyro'}
           <GyroControl {port} />
+        {/if}
+        {#if dev !== 'none' && keys.bind.on}
+          <div class="keys" title={tr('sim.keys.help')}>
+            <Keyboard size={14} aria-hidden="true" />
+            {#if dev === 'touch'}
+              <KeyChip kind="sensor" index={i} slot={0} label={tr('sim.keys.touch', { port })} />
+            {:else}
+              {#if dev === 'gyro'}<RotateCcw size={12} aria-hidden="true" />{:else}<Minus size={12} aria-hidden="true" />{/if}
+              <KeyChip kind="sensor" index={i} slot={0} label={tr('sim.keys.less', { port })} />
+              <KeyChip kind="sensor" index={i} slot={1} label={tr('sim.keys.more', { port })} />
+              {#if dev === 'gyro'}<RotateCw size={12} aria-hidden="true" />{:else}<Plus size={12} aria-hidden="true" />{/if}
+            {/if}
+          </div>
         {/if}
       </div>
     {/each}
@@ -227,6 +255,13 @@
   .port-reset:hover {
     border-color: var(--accent-2, #2f6fde);
     color: var(--accent-2, #2f6fde);
+  }
+  .keys {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: var(--muted, #637083);
   }
   .pending {
     font-size: 11px;

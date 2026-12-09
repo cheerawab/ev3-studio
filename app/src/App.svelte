@@ -21,7 +21,8 @@
   } from './lib/doc.svelte';
   import * as act from './lib/actions.svelte';
   import { ui } from './lib/actions.svelte';
-  import { isResetStateKey } from './lib/sim/controller.svelte';
+  import { isResetStateKey, sim } from './lib/sim/controller.svelte';
+  import { installSimKeys } from './lib/sim/keys.svelte';
   import type { BlocksDoc } from './lib/types';
   import type { TextEditor as TextEditorClass } from './lib/editor/view';
 
@@ -115,10 +116,12 @@
     } else {
       loadProgram('', { fileName: t('file.untitled') + '.ev3s' });
     }
+    const removeKeys = installSimKeys(sim, () => app.ports);
     perf.startMs = performance.now();
     (window as unknown as Record<string, unknown>).__ev3perf = perf;
     // test hook (Playwright): current text and the text the block workspace converts to
     (window as unknown as Record<string, unknown>).__ev3test = { source: () => app.source, blocksText, mode: () => app.mode, format: (s: string) => core.format(s, 'en').text ?? null };
+    return removeKeys;
   });
 </script>
 

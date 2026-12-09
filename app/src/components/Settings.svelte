@@ -9,6 +9,7 @@
   import { core } from '../lib/core';
   import { updateState, checkForUpdate } from '../lib/updater.svelte';
   import type { Lang } from '../lib/types';
+  import { keys, saveKeys, resetKeys, MOTOR_SPEEDS } from '../lib/sim/keys.svelte';
 
   const tr = (k: string, a?: Record<string, string | number>) => (app.lang, t(k, a));
   const loaded = $derived(app.settings.fontBmps.filter(Boolean).length);
@@ -61,6 +62,22 @@
           <option value={3}>3×</option>
         </select>
         <label class="radio"><input type="checkbox" bind:checked={app.settings.sound} onchange={saveSettings} /> {tr('set.sound')}</label>
+      </div>
+    </section>
+
+    <section>
+      <h3>{tr('set.keys')}</h3>
+      <p class="help">{tr('set.keys_help')}</p>
+      <div class="row">
+        <label class="radio"><input type="checkbox" bind:checked={keys.bind.on} onchange={saveKeys} data-testid="keys-on" /> {tr('set.keys_on')}</label>
+      </div>
+      <div class="row" style="margin-top: 8px">
+        <label class="radio">{tr('set.keys_speed')}
+          <select bind:value={keys.bind.motorSpeed} onchange={saveKeys}>
+            {#each MOTOR_SPEEDS as v (v)}<option value={v}>{tr('set.keys_dps', { n: v })}</option>{/each}
+          </select>
+        </label>
+        <button onclick={resetKeys}>{tr('set.keys_reset')}</button>
       </div>
     </section>
 
