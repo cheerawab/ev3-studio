@@ -14,7 +14,7 @@
   import { app } from './lib/state.svelte';
   import { core } from './lib/core';
   import { t, setLang } from './lib/i18n';
-  import { initPlatform, isDesktop } from './lib/platform';
+  import { initPlatform, isDesktop, platform } from './lib/platform';
   import {
     attachBlocks, attachText, onBlocksChange, onTextChange, loadProgram, restoreAutosave, persistAutosave, perf, docState,
     resizeBlocks, onPortsChanged, undo, redo, blocksText, type BlocksEditorLike,
@@ -64,6 +64,9 @@
     onPortsChanged();
   });
 
+  /** a brick can be connected: the desktop app, or the development page with its pretend brick */
+  const hasBrick = $derived(app.desktop || platform.brick !== null);
+
   function onKey(e: KeyboardEvent) {
     if (e.defaultPrevented) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -109,6 +112,8 @@
       void installMacMenu();
       void initUpdater();
       void initPlatform().then(() => act.autoConnectAtStart());
+    } else if (platform.brick) {
+      void act.autoConnectAtStart(); // the development page's pretend brick
     }
     if (saved) {
       loadProgram(saved.source, { fileName: saved.fileName, filePath: saved.filePath ?? null, layout: saved.layout, ports: saved.ports });
@@ -148,7 +153,7 @@
     </div>
     <aside class="right" aria-label="simulator">
       <Simulator />
-      {#if app.desktop}<BrickLive />{/if}
+      {#if hasBrick}<BrickLive />{/if}
       <PortPanel />
     </aside>
   </div>
@@ -156,7 +161,7 @@
 </div>
 
 {#if ui.settingsOpen}<Settings />{/if}
-{#if app.desktop}<BrickDialog open={ui.brickOpen} onClose={() => (ui.brickOpen = false)} />{/if}
+{#if hasBrick}<BrickDialog open={ui.brickOpen} onClose={() => (ui.brickOpen = false)} />{/if}
 {#if ui.toast}
   <div class="toast {ui.toast.kind}" role="status" data-testid="toast">{ui.toast.text}</div>
 {/if}

@@ -28,7 +28,7 @@
 
   // re-evaluate labels when the language changes
   const tr = (k: string) => (app.lang, t(k));
-  const desktop = $derived(app.desktop && platform.brick !== null);
+  const desktop = $derived(platform.brick !== null && (app.desktop || !platform.desktop));
   const running = $derived(sim.status === 'running');
   const modes: EditorMode[] = ['blocks', 'text', 'split'];
   const MODE_ICON: Record<EditorMode, typeof Blocks> = { blocks: Blocks, text: Code, split: Columns2 };

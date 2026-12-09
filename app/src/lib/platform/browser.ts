@@ -1,5 +1,6 @@
 // Browser platform: file input / downloads, File System Access API where the browser has it
 // (Chrome/Edge: save in place, SD-card folder). No brick connection (needs the desktop app).
+import { mockBrick } from './mockBrick';
 import type { OpenedFile, Platform } from './types';
 import { FONT_FILES } from './types';
 
@@ -55,9 +56,15 @@ async function bytesOf(f: File): Promise<Uint8Array> {
 /** Handles of files saved in this session (Ctrl+S writes in place). */
 const handles = new Map<string, FsHandle>();
 
+/** Development page only, asked for in the address (`?mockbrick`): a pretend brick. */
+function devBrick(): Platform['brick'] {
+  if (!import.meta.env?.DEV || typeof location === 'undefined') return null;
+  return new URLSearchParams(location.search).has('mockbrick') ? mockBrick() : null;
+}
+
 export const browserPlatform: Platform = {
   desktop: false,
-  brick: null,
+  brick: devBrick(),
 
   async openFile(): Promise<OpenedFile | null> {
     const files = await pickFiles('.ev3s,.ev3,.json,.txt', true);
