@@ -23,6 +23,7 @@
   import { ui } from './lib/actions.svelte';
   import { isResetStateKey, sim } from './lib/sim/controller.svelte';
   import { installSimKeys } from './lib/sim/keys.svelte';
+  import BrickLive from './components/BrickLive.svelte';
   import type { BlocksDoc } from './lib/types';
   import type { TextEditor as TextEditorClass } from './lib/editor/view';
 
@@ -146,6 +147,7 @@
     </div>
     <aside class="right" aria-label="simulator">
       <Simulator />
+      {#if app.desktop}<BrickLive />{/if}
       <PortPanel />
     </aside>
   </div>

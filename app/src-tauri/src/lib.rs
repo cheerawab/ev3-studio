@@ -53,6 +53,7 @@ pub fn run() {
             commands::brick_status,
             commands::brick_download_and_run,
             commands::brick_stop,
+            commands::brick_ports,
             menu::set_menu,
             update_mode,
         ])

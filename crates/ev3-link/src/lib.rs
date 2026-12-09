@@ -42,7 +42,7 @@ pub mod protocol;
 pub mod transport;
 
 pub use brick::Brick;
-pub use direct::Battery;
+pub use direct::{Battery, MotorReading, PortsSnapshot, SensorReading};
 pub use error::{LinkError, Result};
 pub use files::FileEntry;
 pub use names::{save_to_sd_folder, validate_name, NameError};

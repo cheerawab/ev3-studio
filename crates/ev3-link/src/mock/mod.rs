@@ -94,6 +94,8 @@ pub struct MockBrick {
     firmware_version: String,
     hardware_version: String,
     brick_name: String,
+    sensors: [(u8, u8, f32); 4],
+    motors: [(u8, i8, i32); 4],
     flash_kb: u64,
     violations: Vec<String>,
     packets: Vec<Vec<u8>>,
@@ -123,6 +125,8 @@ impl MockBrick {
             firmware_version: "V1.10E".into(),
             hardware_version: "V0.60".into(),
             brick_name: "EV3".into(),
+            sensors: [(126, 0, 0.0); 4],
+            motors: [(126, 0, 0); 4],
             flash_kb: 6 * 1024,
             violations: Vec::new(),
             packets: Vec::new(),
@@ -130,6 +134,20 @@ impl MockBrick {
     }
 
     // ------------------------------------------------------------ settings
+
+    /// Plug a device into sensor port `port` (1..=4): type, mode and the value it reads.
+    pub fn set_sensor(&mut self, port: u8, device_type: u8, mode: u8, value: f32) {
+        if let Some(s) = self.sensors.get_mut(port.wrapping_sub(1) as usize) {
+            *s = (device_type, mode, value);
+        }
+    }
+
+    /// Plug a device into motor port `index` (0..=3 = A..D): type, speed and rotation count.
+    pub fn set_motor(&mut self, index: u8, device_type: u8, speed: i8, degrees: i32) {
+        if let Some(m) = self.motors.get_mut(index as usize) {
+            *m = (device_type, speed, degrees);
+        }
+    }
 
     /// Set the battery values reported by GET_VBATT / GET_LBATT.
     pub fn set_battery(&mut self, voltage: f32, level_percent: u8) {

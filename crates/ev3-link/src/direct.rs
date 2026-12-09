@@ -25,6 +25,114 @@ pub struct Battery {
     pub level_percent: u8,
 }
 
+/// Device type numbers of lms2012.h (`TYPE_*`) and the sensor type list that matter to a port view.
+pub mod device {
+    /// EV3 large motor
+    pub const LARGE_MOTOR: u8 = 7;
+    /// EV3 medium motor
+    pub const MEDIUM_MOTOR: u8 = 8;
+    /// EV3 touch sensor
+    pub const TOUCH: u8 = 16;
+    /// EV3 colour sensor
+    pub const COLOR: u8 = 29;
+    /// EV3 ultrasonic sensor
+    pub const ULTRASONIC: u8 = 30;
+    /// EV3 gyro sensor
+    pub const GYRO: u8 = 32;
+    /// EV3 infrared sensor
+    pub const INFRARED: u8 = 33;
+    /// something is plugged in, the brick is still finding out what
+    pub const UNKNOWN: u8 = 125;
+    /// nothing plugged in
+    pub const NONE: u8 = 126;
+    /// plugged in, but the brick cannot use it
+    pub const ERROR: u8 = 127;
+}
+
+/// What the brick has on one sensor port right now.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SensorReading {
+    /// Device type (`device::*`; 126 = nothing).
+    #[serde(rename = "type")]
+    pub device_type: u8,
+    /// The mode the sensor is in (set by the running program or the brick; a reading never changes it).
+    pub mode: u8,
+    /// Value in that mode, in the sensor's own unit (cm, %, degrees, colour number, 0/1).
+    pub value: f32,
+}
+
+/// What the brick has on one motor port right now.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct MotorReading {
+    /// Device type (7 large, 8 medium, 126 = nothing).
+    #[serde(rename = "type")]
+    pub device_type: u8,
+    /// Speed -100..100 as the firmware measures it.
+    pub speed: i8,
+    /// Rotation in degrees as a program reads it (reset by "reset rotation").
+    pub degrees: i32,
+}
+
+/// All eight ports and the battery, read with one command.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PortsSnapshot {
+    /// Sensor ports 1..4.
+    pub sensors: [SensorReading; 4],
+    /// Motor ports A..D.
+    pub motors: [MotorReading; 4],
+    /// Battery state.
+    pub battery: Battery,
+}
+
+/// Global bytes of a [`ports`] reply: 8 per sensor, 8 per motor, 4 scratch, 5 battery.
+pub const PORTS_BYTES: u16 = 76;
+
+/// Read what is plugged into all ports and its current values, without changing anything.
+///
+/// Per sensor port `n` (0..3): `opINPUT_DEVICE GET_TYPEMODE 0 n -> type, mode` and
+/// `opINPUT_READSI 0 n 0 -1 -> value`. Type 0 (`TYPE_KEEP`) and mode -1 (`MODE_KEEP`) leave the
+/// sensor as the running program set it (c_input.c `cInputSetType`); READSI never waits, unlike
+/// READY_SI. Per motor port `n`: `GET_TYPEMODE 0 16+n` (outputs are input devices 16..19,
+/// `cInputCompressDevice`), `opOUTPUT_READ 0 n -> speed, tacho` and `opOUTPUT_GET_COUNT 0 n ->
+/// count` (the count a program reads; OUTPUT_READ's tacho is the step counter, not used).
+/// Then the battery as in [`battery`].
+pub fn ports() -> DirectCommand {
+    let mut b = Bytecode::new();
+    for n in 0..4u16 {
+        let at = 8 * n;
+        b.op(op::INPUT_DEVICE).lc0(sub::GET_TYPEMODE as i8).lc0(0).lc0(n as i8).gv(at).gv(at + 1);
+        b.op(op::INPUT_READSI).lc0(0).lc0(n as i8).lc0(0).lc0(-1).gv(at + 4);
+    }
+    for n in 0..4u16 {
+        let at = 32 + 8 * n;
+        b.op(op::INPUT_DEVICE).lc0(sub::GET_TYPEMODE as i8).lc0(0).lc0(16 + n as i8).gv(at).gv(at + 1);
+        b.op(op::OUTPUT_READ).lc0(0).lc0(n as i8).gv(at + 2).gv(64);
+        b.op(op::OUTPUT_GET_COUNT).lc0(0).lc0(n as i8).gv(at + 4);
+    }
+    b.op(op::UI_READ).lc0(sub::GET_VBATT as i8).gv(68);
+    b.op(op::UI_READ).lc0(sub::GET_LBATT as i8).gv(72);
+    DirectCommand::new(PORTS_BYTES, 0, b.into_bytes())
+}
+
+/// Parse the globals of a [`ports`] reply.
+pub fn parse_ports(globals: &[u8]) -> Result<PortsSnapshot> {
+    if globals.len() < PORTS_BYTES as usize - 3 {
+        return Err(LinkError::Protocol(format!("ports reply too short ({} bytes)", globals.len())));
+    }
+    let f = |at: usize| f32::from_le_bytes([globals[at], globals[at + 1], globals[at + 2], globals[at + 3]]);
+    let i = |at: usize| i32::from_le_bytes([globals[at], globals[at + 1], globals[at + 2], globals[at + 3]]);
+    let sensor = |n: usize| {
+        let v = f(8 * n + 4);
+        SensorReading { device_type: globals[8 * n], mode: globals[8 * n + 1], value: if v.is_finite() { v } else { 0.0 } }
+    };
+    let motor = |n: usize| MotorReading { device_type: globals[32 + 8 * n], speed: globals[34 + 8 * n] as i8, degrees: i(36 + 8 * n) };
+    Ok(PortsSnapshot {
+        sensors: [sensor(0), sensor(1), sensor(2), sensor(3)],
+        motors: [motor(0), motor(1), motor(2), motor(3)],
+        battery: Battery { voltage: f(68), level_percent: globals[72] },
+    })
+}
+
 /// Load `path` into the user slot and start it.
 ///
 /// This is the exact sequence of dev kit §4.2.1 ("Start program Demo"):
@@ -169,6 +277,36 @@ mod tests {
             }
         );
         assert!(parse_battery(&g[..4]).is_err());
+    }
+
+    #[test]
+    fn ports_command_and_reply() {
+        let c = ports();
+        assert_eq!(c.globals, 76);
+        // sensor port 1: GET_TYPEMODE 0 0 -> GV0(0), GV0(1); READSI 0 0 0 -1 -> GV0(4)
+        assert_eq!(&c.code[..15], &[0x99, 0x05, 0x00, 0x00, 0x60, 0x61, 0x9D, 0x00, 0x00, 0x00, 0x3F, 0x64, 0x99, 0x05, 0x00]);
+        let mut g = vec![0u8; 76];
+        g[0] = device::TOUCH;
+        g[4..8].copy_from_slice(&1.0f32.to_le_bytes());
+        g[8] = device::NONE;
+        g[12..16].copy_from_slice(&f32::NAN.to_le_bytes());
+        g[16] = device::COLOR;
+        g[17] = 2;
+        g[20..24].copy_from_slice(&5.0f32.to_le_bytes());
+        g[32] = device::LARGE_MOTOR;
+        g[34] = (-40i8) as u8;
+        g[36..40].copy_from_slice(&(-720i32).to_le_bytes());
+        g[56] = device::NONE;
+        g[68..72].copy_from_slice(&7.5f32.to_le_bytes());
+        g[72] = 64;
+        let p = parse_ports(&g).unwrap();
+        assert_eq!(p.sensors[0], SensorReading { device_type: 16, mode: 0, value: 1.0 });
+        assert_eq!(p.sensors[1], SensorReading { device_type: 126, mode: 0, value: 0.0 });
+        assert_eq!(p.sensors[2], SensorReading { device_type: 29, mode: 2, value: 5.0 });
+        assert_eq!(p.motors[0], MotorReading { device_type: 7, speed: -40, degrees: -720 });
+        assert_eq!(p.motors[3].device_type, 126);
+        assert_eq!(p.battery, Battery { voltage: 7.5, level_percent: 64 });
+        assert!(parse_ports(&g[..40]).is_err());
     }
 
     #[test]

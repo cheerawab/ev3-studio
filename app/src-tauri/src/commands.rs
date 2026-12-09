@@ -13,6 +13,7 @@ use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 
 use crate::brick::{self, BrickState, ConnectInfo, Kind, ScanResult, Status};
 use crate::error::{join_error, CmdError};
+use ev3_link::direct::PortsSnapshot;
 use crate::files::{self, OpenedFile, SavedText};
 
 /// Translated dialog texts from the frontend (dialogs are drawn by the OS, so the strings come
@@ -201,6 +202,13 @@ pub fn brick_status(state: State<'_, BrickState>) -> Status {
 pub async fn brick_download_and_run(state: State<'_, BrickState>, project: String, program: String, rbf: Vec<u8>, run: bool) -> Result<String, CmdError> {
     let st = state.inner().clone();
     blocking(move || st.download_and_run(&project, &program, &rbf, run)).await
+}
+
+/// The eight ports and the battery, for the live view. `busy` while a download runs.
+#[tauri::command]
+pub async fn brick_ports(state: State<'_, BrickState>) -> Result<PortsSnapshot, CmdError> {
+    let st = state.inner().clone();
+    blocking(move || st.ports()).await
 }
 
 #[tauri::command]

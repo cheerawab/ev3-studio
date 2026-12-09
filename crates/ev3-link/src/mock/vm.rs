@@ -210,6 +210,56 @@ impl MockBrick {
                         other => return Err(format!("opUI_READ sub-code {other} is not emulated")),
                     }
                 }
+                op::INPUT_DEVICE => {
+                    let p = c.param()?;
+                    let subcode = mem.value(&p, 1)?;
+                    if subcode != sub::GET_TYPEMODE as i32 {
+                        return Err(format!("opINPUT_DEVICE sub-code {subcode} is not emulated"));
+                    }
+                    let p = c.param()?;
+                    let layer = mem.value(&p, 1)?;
+                    let p = c.param()?;
+                    let no = mem.value(&p, 1)?;
+                    // c_input.c: inputs 0..3, outputs 16..19; anything else reads TYPE_NONE
+                    let (t, m) = match (layer, no) {
+                        (0, 0..=3) => (self.sensors[no as usize].0, self.sensors[no as usize].1),
+                        (0, 16..=19) => (self.motors[no as usize - 16].0, 0),
+                        _ => (126, 0),
+                    };
+                    let d = c.param()?;
+                    mem.write(&d, &[t])?;
+                    let d = c.param()?;
+                    mem.write(&d, &[m])?;
+                }
+                op::INPUT_READSI => {
+                    let p = c.param()?;
+                    let layer = mem.value(&p, 1)?;
+                    let p = c.param()?;
+                    let no = mem.value(&p, 1)?;
+                    let p = c.param()?;
+                    let ty = mem.value(&p, 1)?;
+                    let p = c.param()?;
+                    let mode = mem.value(&p, 1)?;
+                    if ty != 0 || mode != -1 {
+                        return Err(format!("opINPUT_READSI that changes type/mode ({ty}, {mode}) is not emulated"));
+                    }
+                    let v = if layer == 0 && (0..4).contains(&no) && self.sensors[no as usize].0 < 100 { self.sensors[no as usize].2 } else { f32::NAN };
+                    let d = c.param()?;
+                    mem.write(&d, &v.to_le_bytes())?;
+                }
+                op::OUTPUT_READ | op::OUTPUT_GET_COUNT => {
+                    let p = c.param()?;
+                    let layer = mem.value(&p, 1)?;
+                    let p = c.param()?;
+                    let no = mem.value(&p, 1)?;
+                    let (speed, count) = if layer == 0 && (0..4).contains(&no) { (self.motors[no as usize].1, self.motors[no as usize].2) } else { (0, 0) };
+                    if opcode == op::OUTPUT_READ {
+                        let d = c.param()?;
+                        mem.write(&d, &[speed as u8])?;
+                    }
+                    let d = c.param()?;
+                    mem.write(&d, &count.to_le_bytes())?;
+                }
                 op::COM_GET => {
                     let p = c.param()?;
                     let subcode = mem.value(&p, 1)?;

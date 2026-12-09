@@ -11,6 +11,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use ev3_link::direct::PortsSnapshot;
 use ev3_link::mock::{MockBrick, MockTransport};
 use ev3_link::{Brick, DiscoveredBrick, LinkError, SerialTransport, Transport, UsbBrickInfo, UsbTransport, WifiBeacon, WifiTransport};
 use serde::{Deserialize, Serialize};
@@ -345,6 +346,12 @@ impl BrickState {
             }
             Target::Mock => {
                 let mut b = MockBrick::new();
+                // something to look at in the port view
+                b.set_motor(1, 7, 0, 90);
+                b.set_motor(2, 7, 35, -1240);
+                b.set_sensor(1, 16, 0, 1.0);
+                b.set_sensor(3, 29, 2, 5.0);
+                b.set_sensor(4, 30, 0, 23.4);
                 b.set_brick_name(MOCK_NAME);
                 let shared = Arc::new(Mutex::new(MockTransport::new(b)));
                 (Box::new(SharedMock(shared.clone())), Some(shared), Kind::Usb, MOCK_ID.to_string(), REPLY_TIMEOUT)
@@ -404,6 +411,27 @@ impl BrickState {
             }
             Ok(path)
         })
+    }
+
+    /// What is on the eight ports right now. Never waits for a running transfer: `busy` then.
+    pub fn ports(&self) -> Result<PortsSnapshot, CmdError> {
+        let Ok(mut conn) = self.inner.conn.try_lock() else {
+            return Err(CmdError::new("busy", ""));
+        };
+        let Some(c) = conn.as_mut() else {
+            return Err(CmdError::new("not_connected", ""));
+        };
+        match c.brick.ports() {
+            Ok(r) => Ok(r),
+            Err(e) => {
+                if link_lost(&e) {
+                    *conn = None;
+                    *lock(&self.inner.summary) = None;
+                    return Err(CmdError::new("link_lost", e.to_string()));
+                }
+                Err(e.into())
+            }
+        }
     }
 
     /// Stop the program running on the brick.
@@ -553,6 +581,16 @@ mod tests {
         assert_eq!(v, serde_json::json!({ "kind": "usb", "id": "mock", "name": MOCK_NAME, "detail": "EV3_STUDIO_MOCK_BRICK=1" }));
         let v = serde_json::to_value(Status { connected: false, name: None, kind: None }).unwrap();
         assert_eq!(v, serde_json::json!({ "connected": false }));
+        let st = BrickState::new();
+        assert_eq!(st.ports().unwrap_err().code, "not_connected");
+        st.connect(Target::Mock).unwrap();
+        let v = serde_json::to_value(st.ports().unwrap()).unwrap();
+        assert_eq!(v["sensors"][0], serde_json::json!({ "type": 16, "mode": 0, "value": 1.0 }));
+        assert_eq!(v["sensors"][1], serde_json::json!({ "type": 126, "mode": 0, "value": 0.0 }));
+        assert_eq!(v["motors"][2], serde_json::json!({ "type": 7, "speed": 35, "degrees": -1240 }));
+        assert_eq!(v["motors"][0]["type"], 126);
+        assert_eq!(v["battery"]["level_percent"], 80);
+        assert_eq!(st.with_mock(|m| m.violations().to_vec()).unwrap(), Vec::<String>::new());
         let k: Kind = serde_json::from_str("\"serial\"").unwrap();
         assert_eq!(k, Kind::Serial);
     }

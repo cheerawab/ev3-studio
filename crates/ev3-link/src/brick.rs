@@ -340,6 +340,14 @@ impl<T: Transport> Brick<T> {
         direct::parse_battery(&reply.globals)
     }
 
+    /// What is plugged into the eight ports, the current values and the battery (changes nothing
+    /// on the brick; works while a program runs).
+    pub fn ports(&mut self) -> Result<direct::PortsSnapshot> {
+        let reply = self.direct(&direct::ports())?;
+        reply.ensure_ok()?;
+        direct::parse_ports(&reply.globals)
+    }
+
     /// Firmware version string, e.g. `V1.10E`.
     pub fn firmware_version(&mut self) -> Result<String> {
         let reply = self.direct(&direct::firmware_version())?;

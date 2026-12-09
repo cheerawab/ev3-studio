@@ -29,6 +29,12 @@ pub mod op {
     pub const SOUND: u8 = 0x94;
     /// opINPUT_DEVICE
     pub const INPUT_DEVICE: u8 = 0x99;
+    /// opINPUT_READSI
+    pub const INPUT_READSI: u8 = 0x9D;
+    /// opOUTPUT_READ
+    pub const OUTPUT_READ: u8 = 0xA8;
+    /// opOUTPUT_GET_COUNT
+    pub const OUTPUT_GET_COUNT: u8 = 0xB3;
     /// opOUTPUT_STEP_SPEED
     pub const OUTPUT_STEP_SPEED: u8 = 0xAE;
     /// opFILE
@@ -61,6 +67,8 @@ pub mod sub {
     pub const SOUND_BREAK: u8 = 0;
     /// opSOUND TONE
     pub const TONE: u8 = 1;
+    /// opINPUT_DEVICE GET_TYPEMODE
+    pub const GET_TYPEMODE: u8 = 5;
     /// opINPUT_DEVICE READY_SI
     pub const READY_SI: u8 = 29;
     /// opUI_DRAW UPDATE

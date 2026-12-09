@@ -1,7 +1,7 @@
 // Desktop platform: Tauri commands of app/src-tauri (native dialogs, files, SD-card folder, brick
 // fonts, brick connection). Errors `{code, detail}` become translated messages.
 import { invoke } from '@tauri-apps/api/core';
-import type { BrickApi, BrickInfo, OpenedFile, Platform } from './types';
+import type { BrickApi, BrickInfo, BrickPorts, OpenedFile, Platform } from './types';
 import { t } from '../i18n';
 import { brickState } from './brickState.svelte';
 
@@ -61,6 +61,19 @@ const brick: BrickApi = {
   },
   async stop() {
     await call('brick_stop');
+  },
+  async ports() {
+    try {
+      return await invoke<BrickPorts>('brick_ports');
+    } catch (e) {
+      const code = e && typeof e === 'object' && 'code' in e ? (e as CmdError).code : '';
+      if (code === 'busy') return null;
+      if (code === 'link_lost' || code === 'not_connected') {
+        brickState.connected = false;
+        brickState.name = '';
+      }
+      throw cmdError(e);
+    }
   },
 };
 
