@@ -108,6 +108,7 @@
     if (isDesktop) {
       void installMacMenu();
       void initUpdater();
+      void initPlatform().then(() => act.autoConnectAtStart());
     }
     if (saved) {
       loadProgram(saved.source, { fileName: saved.fileName, filePath: saved.filePath ?? null, layout: saved.layout, ports: saved.ports });

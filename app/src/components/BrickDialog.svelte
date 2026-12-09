@@ -4,6 +4,7 @@
   import { platform } from '../lib/platform';
   import { brickState } from '../lib/platform/brickState.svelte';
   import type { BrickInfo } from '../lib/platform/types';
+  import { auto, connectIfOnly, setAutoConnect } from '../lib/platform/autoConnect.svelte';
   import Usb from '@lucide/svelte/icons/usb';
   import Wifi from '@lucide/svelte/icons/wifi';
   import Bluetooth from '@lucide/svelte/icons/bluetooth';
@@ -23,6 +24,8 @@
   let found = $state<BrickInfo[]>([]);
   let scanned = $state(false);
   let serialPath = $state('');
+  /** the user pressed Disconnect: the next search only lists */
+  let leftByHand = false;
 
   const KIND_ICON: Record<BrickInfo['kind'], typeof Usb> = { usb: Usb, wifi: Wifi, serial: Bluetooth };
 
@@ -33,6 +36,9 @@
     error = '';
     try {
       found = await b.scan();
+      // exactly one EV3: no need to ask (not right after the user disconnected by hand)
+      if (!leftByHand && !brickState.connected) await connectIfOnly(b, found);
+      leftByHand = false;
     } catch (e) {
       error = (e as Error).message;
     } finally {
@@ -58,6 +64,7 @@
   async function disconnect() {
     error = '';
     try {
+      leftByHand = true;
       await platform.brick?.disconnect();
     } catch (e) {
       error = (e as Error).message;
@@ -131,6 +138,7 @@
             {tr('desktop.connect')}
           </button>
         </div>
+        <label class="auto"><input type="checkbox" checked={auto.on} onchange={(e) => setAutoConnect(e.currentTarget.checked)} data-testid="auto-connect" /> {tr('desktop.auto_connect')}</label>
         <ul class="hints">
           <li>{tr('desktop.hint_usb')}</li>
           <li>{tr('desktop.hint_wifi')}</li>
@@ -147,6 +155,7 @@
   .overlay { position: fixed; inset: 0; background: rgba(20, 28, 40, 0.45); display: grid; place-items: center; z-index: 120; }
   .dialog { background: var(--panel); color: var(--text); border-radius: 12px; padding: 16px 20px 20px; width: min(560px, 94vw); max-height: 90vh; overflow: auto; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
   header { display: flex; align-items: center; margin-bottom: 10px; }
+  .auto { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 10px; cursor: pointer; }
   h2 { margin: 0; font-size: 20px; flex: 1; }
   .x { border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 4px; min-height: 0; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }

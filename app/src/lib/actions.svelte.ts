@@ -1,4 +1,5 @@
 // Toolbar / keyboard commands of the app shell.
+import { autoConnect } from './platform/autoConnect.svelte';
 import { app } from './state.svelte';
 import { core } from './core';
 import { t, setLang } from './i18n';
@@ -191,9 +192,15 @@ async function download(run: boolean): Promise<void> {
   if (!rbf) return;
   const st = await brick.status().catch(() => ({ connected: false }));
   if (!st.connected) {
-    ui.brickOpen = true;
-    toast(t('msg.connect_first'), 'info');
-    return;
+    // exactly one EV3 around: connect to it and go on
+    ui.busy = t('desktop.auto_searching');
+    const found = await autoConnect(brick);
+    ui.busy = '';
+    if (!found) {
+      ui.brickOpen = true;
+      toast(t('msg.connect_first'), 'info');
+      return;
+    }
   }
   const name = brickName(app.fileName);
   ui.busy = t('msg.downloading');
@@ -338,4 +345,10 @@ export async function pickFonts(): Promise<void> {
 export function clearFonts(): void {
   app.settings.fontBmps = [null, null, null, null];
   saveSettings();
+}
+
+/** At start-up: connect to the only EV3 around, quietly (nothing is shown when there is none). */
+export async function autoConnectAtStart(): Promise<void> {
+  const name = await autoConnect(platform.brick);
+  if (name) toast(t('desktop.auto_connected', { name }), 'ok');
 }
