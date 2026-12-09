@@ -4,7 +4,7 @@
   import { t } from '../lib/i18n';
   import { platform } from '../lib/platform';
   import { brickState } from '../lib/platform/brickState.svelte';
-  import { LivePoller, deviceName, live, motorDevice, present, sensorDevice, sensorText, setLiveOn } from '../lib/platform/brickLive.svelte';
+  import { LivePoller, deviceName, live, motorDevice, present, sensorDevice, sensorText } from '../lib/platform/brickLive.svelte';
   import { sim } from '../lib/sim/controller.svelte';
   import { MOTOR_PORTS, SENSOR_PORTS } from '../lib/types';
   import Radio from '@lucide/svelte/icons/radio';
@@ -15,7 +15,7 @@
   let hidden = $state(typeof document !== 'undefined' && document.visibilityState === 'hidden');
   const poller = new LivePoller({
     read: () => platform.brick!.ports(),
-    wanted: () => brickState.connected && live.on && !hidden,
+    wanted: () => brickState.connected && !hidden,
     setTimer: (cb, ms) => setTimeout(cb, ms),
     clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
     onData: (d) => {
@@ -29,7 +29,7 @@
   });
 
   $effect(() => {
-    void [brickState.connected, live.on, hidden];
+    void [brickState.connected, hidden];
     if (!brickState.connected) {
       live.data = null;
       live.error = '';
@@ -67,9 +67,7 @@
       <Radio size={15} aria-hidden="true" />
       <h3>{tr('live.title')}</h3>
       <span class="name">{brickState.name}</span>
-      <label class="switch"><input type="checkbox" checked={live.on} onchange={(e) => setLiveOn(e.currentTarget.checked)} data-testid="live-on" /> {tr('live.show')}</label>
     </header>
-    {#if live.on}
       {#if live.error}<div class="err" role="alert">{live.error}</div>{/if}
       {#if live.data}
         {@const d = live.data}
@@ -105,17 +103,12 @@
       {:else if !live.error}
         <div class="wait">{tr('live.waiting')}</div>
       {/if}
-    {/if}
   </section>
 {/if}
 
 <style>
   .live {
-    margin: 4px 8px 2px;
-    padding: 6px 8px 8px;
-    border: 1px solid var(--border, #d9dee8);
-    border-radius: var(--radius, 8px);
-    background: var(--panel-2);
+    padding: 4px 8px 8px;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -139,15 +132,6 @@
     white-space: nowrap;
     font-size: 12px;
     color: var(--muted, #637083);
-  }
-  .switch {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12px;
-    color: var(--muted, #637083);
-    cursor: pointer;
-    white-space: nowrap;
   }
   .grid {
     display: grid;

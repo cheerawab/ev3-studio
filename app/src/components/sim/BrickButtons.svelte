@@ -110,6 +110,8 @@
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
     padding: 12px 8px 10px;
+    /* the pad is drawn large; shown at three quarters so the panel below fits */
+    zoom: 0.74;
   }
   .side {
     display: flex;

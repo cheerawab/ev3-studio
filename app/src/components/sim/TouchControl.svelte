@@ -5,6 +5,8 @@
   import { t } from '../../lib/i18n';
   import { sim } from '../../lib/sim/controller.svelte';
   import { touchPressed } from '../../lib/sim/sensors';
+  import KeyChip from './KeyChip.svelte';
+  import { keys } from '../../lib/sim/keys.svelte';
 
   interface Props {
     /** 1..4 */
@@ -54,15 +56,18 @@
     <span class="cap" aria-hidden="true"></span>
     <span class="txt">{pressed ? tr('sim.touch.pressed') : tr('sim.touch.hold')}</span>
   </button>
-  <label class="latch">
-    <input
-      type="checkbox"
-      data-testid="touch-latch-{port}"
-      checked={s.touchLatched}
-      onchange={(e) => sim.setSensorInput(port, { touchLatched: e.currentTarget.checked })}
-    />
-    {tr('sim.touch.latch')}
-  </label>
+  <div class="under">
+    <label class="latch">
+      <input
+        type="checkbox"
+        data-testid="touch-latch-{port}"
+        checked={s.touchLatched}
+        onchange={(e) => sim.setSensorInput(port, { touchLatched: e.currentTarget.checked })}
+      />
+      {tr('sim.touch.latch')}
+    </label>
+    {#if keys.bind.on}<KeyChip kind="sensor" index={port - 1} slot={0} label={tr('sim.keys.touch', { port })} />{/if}
+  </div>
 </div>
 
 <style>
@@ -70,13 +75,20 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
+  }
+  .under {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    width: 100%;
   }
   .press {
     width: 100%;
-    min-height: 56px;
+    min-height: 34px;
     border: 2px solid #c3cad3;
-    border-radius: 14px;
+    border-radius: 10px;
     background: linear-gradient(#fdfdfe, #eceff3);
     display: flex;
     align-items: center;
@@ -87,9 +99,10 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
-    color: var(--text, #1f2933);
+    /* a physical button: the same in the dark theme */
+    color: #1f2933;
     box-shadow: 0 2px 0 #c3cad3;
   }
   .press.on {
@@ -99,8 +112,8 @@
     transform: translateY(2px);
   }
   .cap {
-    width: 22px;
-    height: 22px;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
     background: #c0392b;
     box-shadow:

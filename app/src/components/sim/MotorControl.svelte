@@ -6,6 +6,8 @@
   import { MOTOR_PORTS } from '../../lib/types';
   import MotorDial from '../MotorDial.svelte';
   import Hand from '@lucide/svelte/icons/hand';
+  import KeyChip from './KeyChip.svelte';
+  import { keys } from '../../lib/sim/keys.svelte';
 
   interface Props {
     /** 0..3 = A..D */
@@ -25,6 +27,7 @@
   <MotorDial
     angle={m.deg}
     power={m.power}
+    size={58}
     testid="motor-dial-{port}"
     label={tr('sim.motor.dial', { port })}
     help={tr('sim.motor.help', { port })}
@@ -39,6 +42,12 @@
       {tr('sim.motor.power')} {pw}%
     </div>
     {#if m.held}<div class="hand"><Hand size={14} aria-hidden="true" />{tr('sim.motor.hand')}</div>{/if}
+    {#if keys.bind.on}
+      <div class="keys" title={tr('sim.keys.help')}>
+        <KeyChip kind="motor" {index} slot={0} label={tr('sim.keys.motor0', { port })} />
+        <KeyChip kind="motor" {index} slot={1} label={tr('sim.keys.motor1', { port })} />
+      </div>
+    {/if}
   </div>
 </div>
 
@@ -46,7 +55,7 @@
   .motor {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
   }
   .readout {
     display: flex;
@@ -54,8 +63,13 @@
     gap: 2px;
     min-width: 0;
   }
+  .keys {
+    display: flex;
+    gap: 3px;
+  }
   .deg {
-    font-size: 18px;
+    font-size: 16px;
+    line-height: 1.1;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }

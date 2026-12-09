@@ -142,26 +142,7 @@ export class LivePoller {
   }
 }
 
-function loadOn(): boolean {
-  try {
-    return localStorage.getItem('ev3studio.bricklive') !== '0';
-  } catch {
-    return true;
-  }
-}
-
 export const live = $state({
-  /** the user's switch */
-  on: loadOn(),
   data: null as BrickPorts | null,
   error: '',
 });
-
-export function setLiveOn(on: boolean): void {
-  live.on = on;
-  try {
-    localStorage.setItem('ev3studio.bricklive', on ? '1' : '0');
-  } catch {
-    /* ignore */
-  }
-}

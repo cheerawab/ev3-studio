@@ -9,7 +9,6 @@
   import StatusBar from './components/StatusBar.svelte';
   import Settings from './components/Settings.svelte';
   import Simulator from './components/Simulator.svelte';
-  import PortPanel from './components/PortPanel.svelte';
   import BrickDialog from './components/BrickDialog.svelte';
   import { app } from './lib/state.svelte';
   import { core } from './lib/core';
@@ -23,7 +22,7 @@
   import { ui } from './lib/actions.svelte';
   import { isResetStateKey, sim } from './lib/sim/controller.svelte';
   import { installSimKeys } from './lib/sim/keys.svelte';
-  import BrickLive from './components/BrickLive.svelte';
+  import SidePanel from './components/SidePanel.svelte';
   import type { BlocksDoc } from './lib/types';
   import type { TextEditor as TextEditorClass } from './lib/editor/view';
 
@@ -153,8 +152,7 @@
     </div>
     <aside class="right" aria-label="simulator">
       <Simulator />
-      {#if hasBrick}<BrickLive />{/if}
-      <PortPanel />
+      <SidePanel brick={hasBrick} />
     </aside>
   </div>
   <StatusBar />
