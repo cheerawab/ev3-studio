@@ -24,6 +24,7 @@
   import { installSimKeys } from './lib/sim/keys.svelte';
   import SidePanel from './components/SidePanel.svelte';
   import BrickPanel from './components/BrickPanel.svelte';
+  import BlocksSearch from './components/BlocksSearch.svelte';
   import type { BlocksDoc } from './lib/types';
   import type { TextEditor as TextEditorClass } from './lib/editor/view';
 
@@ -82,6 +83,12 @@
     else if (mod && ((k === 'z' && e.shiftKey) || k === 'y')) id = 'redo';
     else if (mod && !e.shiftKey && !e.altKey && (k === '1' || k === '2' || k === '3')) id = `mode:${['blocks', 'text', 'split'][Number(k) - 1]}`;
     else if (mod && k === ',') id = 'settings';
+    else if (mod && !e.shiftKey && !e.altKey && k === 'f' && app.mode !== 'text') {
+      // the text editor has its own search (it took the key already when it has the focus)
+      e.preventDefault();
+      ui.searchOpen = true;
+      return;
+    }
     else if (e.key === 'F5') id = e.shiftKey ? 'stop' : 'simulate';
     else if (e.key === 'F6') id = e.shiftKey ? 'download_only' : 'download';
     if (!id) return;
@@ -147,6 +154,7 @@
       <div class="editors mode-{app.mode}">
         <div class="pane blocks" data-testid="blocks-pane">
           <BlocksEditor onReady={blocksReady} onChange={blocksChanged} onUndo={undo} onRedo={redo} />
+          <BlocksSearch />
           {#if docState.textBroken && app.mode === 'split'}
             <div class="stale">{tr('msg.blocks_broken')}</div>
           {/if}

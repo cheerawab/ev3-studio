@@ -133,6 +133,35 @@ export function setUndoTarget(t: UndoTarget | null): void {
   undoTarget = t;
 }
 
+/** The blocks that head a stack: only these can be collapsed (the layout keeps it per stack). */
+export const HAT_TYPES = new Set(['ev3_main', 'ev3_thread', 'ev3_def', 'ev3_vars']);
+
+/**
+ * "Collapse" in the block menu only for the head of a stack. Blockly offers it on every block,
+ * but which inner blocks are collapsed cannot be kept in the program file, so it would be lost
+ * with the next change of the text.
+ */
+function registerCollapse(): void {
+  const menu = Blockly.ContextMenuRegistry.registry;
+  const id = 'blockCollapseExpand';
+  if (menu.getItem(id)) menu.unregister(id);
+  const hat = (scope: { block?: Blockly.BlockSvg }) => {
+    const b = scope.block;
+    return b && HAT_TYPES.has(b.type) && !b.isInFlyout ? b : null;
+  };
+  menu.register({
+    id,
+    scopeType: Blockly.ContextMenuRegistry.ScopeType.BLOCK,
+    weight: 4,
+    displayText: (scope) => (hat(scope)?.isCollapsed() ? Blockly.Msg['EXPAND_BLOCK'] : Blockly.Msg['COLLAPSE_BLOCK']) ?? '',
+    preconditionFn: (scope) => (hat(scope) ? 'enabled' : 'hidden'),
+    callback: (scope) => {
+      const b = hat(scope);
+      b?.setCollapsed(!b.isCollapsed());
+    },
+  });
+}
+
 function registerUndo(): void {
   const reg = Blockly.ShortcutRegistry.registry;
   const K = Blockly.utils.KeyCodes;
@@ -212,6 +241,7 @@ export function registerCatalog(c: Catalog): Blockly.Theme {
     Blockly.registry.register(Blockly.registry.Type.CONNECTION_CHECKER, 'ev3_checker', Ev3ConnectionChecker, true);
     Blockly.registry.register(Blockly.registry.Type.FLYOUTS_VERTICAL_TOOLBOX, 'ev3_flyout', Ev3Flyout, true);
     registerUndo();
+    registerCollapse();
   }
   for (const d of c.blocks) {
     const type = d.type as string;

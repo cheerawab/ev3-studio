@@ -30,6 +30,8 @@ export interface Pos {
 /** Positions of top-level block stacks: keys "vars", "main", "thread:<n>", "def:<name>". */
 export interface Layout {
   stacks: Record<string, Pos>;
+  /** keys of the stacks shown collapsed to one line (absent = none) */
+  collapsed?: string[];
 }
 
 /** Sidecar file `<name>.ev3s.layout.json`. */

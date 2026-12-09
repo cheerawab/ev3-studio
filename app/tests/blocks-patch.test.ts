@@ -94,6 +94,39 @@ describe('incremental block update', () => {
   });
 });
 
+describe('collapsed stacks', () => {
+  it('are kept in the layout, come back in the blocks, and follow an incremental update', () => {
+    const src = example('fishing');
+    const open = core.textToBlocks(src, null, 'en').doc!;
+    const ws = new Blockly.Workspace();
+    try {
+      withPermissiveChecks(() => Blockly.serialization.workspaces.load(open.workspace as never, ws, { recordUndo: false }));
+      const main = ws.getBlocksByType('ev3_main', false)[0];
+      main.setCollapsed(true);
+      const saved = { name: open.name, trailing_comments: open.trailing_comments, workspace: Blockly.serialization.workspaces.save(ws) };
+      const r = core.blocksToText(saved, 'en');
+      expect(r.layout.collapsed).toEqual(['main']);
+      expect(r.text).toBe(core.format(src, 'en').text); // the program text does not change
+
+      // text -> blocks with that layout: the head is collapsed again
+      const folded = core.textToBlocks(r.text!, r.layout, 'en').doc!;
+      expect(tops(folded.workspace).filter((t) => t.collapsed).map((t) => t.type)).toEqual(['ev3_main']);
+
+      // an update from the layout without it opens the stack (only its head may be made anew)
+      const p = new Patcher(ws as unknown as Blockly.WorkspaceSvg);
+      const plain = core.textToBlocks(r.text!, { stacks: r.layout.stacks }, 'en').doc!;
+      withPermissiveChecks(() => p.patchWorkspace(tops(Blockly.serialization.workspaces.save(ws)), tops(plain.workspace)));
+      expect(ws.getBlocksByType('ev3_main', false)[0].isCollapsed()).toBe(false);
+      expect(p.created).toBeLessThanOrEqual(1);
+      const p2 = new Patcher(ws as unknown as Blockly.WorkspaceSvg);
+      withPermissiveChecks(() => p2.patchWorkspace(tops(Blockly.serialization.workspaces.save(ws)), tops(folded.workspace)));
+      expect(ws.getBlocksByType('ev3_main', false)[0].isCollapsed()).toBe(true);
+    } finally {
+      ws.dispose();
+    }
+  });
+});
+
 describe('unsupported EV3-G block', () => {
   it('shows the Lucide warning icon in front of a plain-text label', () => {
     const ws = new Blockly.Workspace();

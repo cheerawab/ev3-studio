@@ -114,6 +114,9 @@ button { font: inherit; }
 .blocklyGridPattern line { stroke: var(--grid); }
 /* blocks away from the view are not painted (lib/blockly/cull.ts) */
 .ev3-off { display: none !important; }
+/* a collapsed stack: the blocks that hang below its head are not shown (BlocksEditor.syncFolds) */
+.ev3-folded > .blocklyDraggable { display: none !important; }
+.ev3-folded > .blocklyPath { stroke-dasharray: 6 4; stroke-width: 2px; }
 /* Selected/dragged block: a plain outline instead of zelos' Gaussian-blur glow filter. The SVG
    filter is re-rasterised on every pointer move, which made dragging big stacks (e.g. under
    "當程式開始") stutter in the macOS WebView (WKWebView) of the desktop app. */

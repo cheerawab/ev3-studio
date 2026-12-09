@@ -177,6 +177,7 @@ export class Patcher {
     for (const [k, v] of Object.entries(nf)) {
       if (stable(of[k]) !== stable(v)) b.setFieldValue(v as string, k);
     }
+    if (Boolean(o.collapsed) !== Boolean(n.collapsed)) (b as Blockly.BlockSvg).setCollapsed(Boolean(n.collapsed));
     // comment icon
     if (stable(o.icons ?? null) !== stable(n.icons ?? null)) {
       const text = (n.icons as { comment?: { text?: string } } | undefined)?.comment?.text;

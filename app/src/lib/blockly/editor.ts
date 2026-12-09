@@ -8,7 +8,7 @@ import type { BlocksDoc, Diag, Lang, Ports } from '../types';
 import { t } from '../i18n';
 import { askText, showMessage } from '../dialog';
 import { localizedDefinitions, toolboxJson, parseParams, validName, type Catalog, type Json, type ToolboxBlock } from './catalog';
-import { registerCatalog, blocksTheme, setDefinitions, setUndoTarget, withPermissiveChecks, shadowFor, type CallParam } from './register';
+import { HAT_TYPES, registerCatalog, blocksTheme, setDefinitions, setUndoTarget, withPermissiveChecks, shadowFor, type CallParam } from './register';
 import { beginBulkLoad, declaredVariables, DECL_KINDS, type VarKind } from './fields';
 import { Patcher } from './patch';
 import { RENDERER, registerRenderer } from './renderer';
@@ -87,6 +87,10 @@ export class BlocksEditor {
       media: './blockly-media/',
       sounds: true,
       trashcan: true,
+      collapse: true,
+      // "Disable block" is off: the text form of a program has no place for a block that is there
+      // but does not run, so the block would still run and be enabled again after any change
+      disable: false,
       grid: { spacing: 24, length: 2, colour: '#dde3ec', snap: false },
       // wheel: false = Blockly's own wheel handler only scrolls (two-finger slide / mouse wheel,
       // both axes, Shift = sideways); pinch and Ctrl/Cmd + wheel are handled by bindPinchZoom below.
@@ -225,6 +229,10 @@ export class BlocksEditor {
       Blockly.Events.enable();
       this.loading = false;
     }
+    this.syncFolds();
+    // Blockly turns the tracking of every new stack's connections on 1 ms after making it
+    // (serialization/blocks.ts appendInternal): fold again after that
+    setTimeout(() => this.syncFolds(), 20);
     // events were off: the culler did not see the blocks change
     this.culler.refresh();
     if (keepView) ws.scroll(sx, sy);
@@ -232,6 +240,23 @@ export class BlocksEditor {
     this.loadedOnce = true;
     this.lastLoadIncremental = done;
     this.lastLoadMs = performance.now() - t0;
+  }
+
+  /**
+   * A collapsed head of a stack hides the stack. Blockly's own collapsing only shrinks the one
+   * block (it folds what is plugged INTO a block, and here the body hangs BELOW the head), so the
+   * blocks below are hidden with a CSS class on the head's group, and their connections leave
+   * the drop-target list: nothing can be snapped to a block that is not shown.
+   */
+  private syncFolds(): void {
+    for (const top of this.workspace.getTopBlocks(false) as Blockly.BlockSvg[]) {
+      const root = top.getSvgRoot();
+      const fold = HAT_TYPES.has(top.type) && top.isCollapsed();
+      if (!fold && !root.classList.contains('ev3-folded')) continue;
+      root.classList.toggle('ev3-folded', fold);
+      (top.nextConnection as Blockly.RenderedConnection | null)?.setTracking(!fold);
+      (top.getNextBlock() as Blockly.BlockSvg | null)?.setConnectionTracking(!fold);
+    }
   }
 
   private resolve(id: string): Blockly.BlockSvg | null {
@@ -292,9 +317,35 @@ export class BlocksEditor {
     this.workspace.updateToolbox(toolboxJson(this.catalog, this.lang, this.ports) as unknown as Blockly.utils.toolbox.ToolboxDefinition);
   }
 
+  /**
+   * Ids of the blocks whose own words (labels, menu choices, numbers, names; not the blocks
+   * plugged into them) contain `query`, in reading order of the stacks. Case does not matter.
+   */
+  find(query: string): string[] {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const out = new Set<string>();
+    for (const b of this.workspace.getAllBlocks(true)) {
+      if (b.isInsertionMarker()) continue;
+      const words = b.inputList.flatMap((i) => i.fieldRow.map((f) => f.getText())).join(' ');
+      if (!words.toLowerCase().includes(q)) continue;
+      // a number or text typed into a block counts for that block
+      let t: Blockly.Block | null = b;
+      while (t && t.isShadow()) t = t.getParent();
+      if (t) out.add(t.id);
+    }
+    return [...out];
+  }
+
   select(blockId: string): void {
     const b = this.resolve(blockId);
     if (!b) return;
+    // inside a collapsed stack nothing can be seen: open it
+    const root = b.getRootBlock();
+    if (root.isCollapsed()) {
+      root.setCollapsed(false);
+      this.syncFolds();
+    }
     this.workspace.centerOnBlock(b.id);
     try {
       Blockly.common.setSelected(b);
@@ -357,6 +408,8 @@ export class BlocksEditor {
     if (this.loading || e.isUiEvent || e.workspaceId !== this.workspace.id) return;
     if (e.type === Blockly.Events.FINISHED_LOADING) return;
     if (e.type === Blockly.Events.BLOCK_CHANGE) this.syncNames(e as Blockly.Events.BlockChange);
+    // also after a move: dropping a stack makes Blockly track all its connections again
+    this.syncFolds();
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.emit(), 100);
   }

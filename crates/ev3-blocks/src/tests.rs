@@ -370,6 +370,35 @@ fn layout_round_trips() {
 }
 
 #[test]
+fn collapsed_stacks_round_trip() {
+    let p = every_construct();
+    // nothing collapsed: the layout's JSON has no such entry (older layout files stay the same)
+    let plain = blocks_to_program(&program_to_blocks(&p, None)).layout;
+    assert!(plain.collapsed.is_empty());
+    assert!(!serde_json::to_string(&plain).unwrap().contains("collapsed"));
+    let old: Layout = serde_json::from_str(r#"{"stacks":{}}"#).unwrap();
+    assert!(old.collapsed.is_empty());
+
+    let mut layout = plain.clone();
+    for k in ["main", "vars", "thread:1", "def:show"] {
+        layout.collapsed.insert(k.into());
+    }
+    layout.collapsed.insert("def:gone".into()); // a block that no longer exists
+    let doc = program_to_blocks(&p, Some(&layout));
+    let tops = doc.workspace["blocks"]["blocks"].as_array().unwrap();
+    let n = tops.iter().filter(|b| b["collapsed"] == true).count();
+    assert_eq!(n, 4);
+    // only the tops carry the flag
+    assert_eq!(serde_json::to_string(&doc.workspace).unwrap().matches("\"collapsed\"").count(), 4);
+    let fb = blocks_to_program(&doc);
+    let keys: Vec<&str> = fb.layout.collapsed.iter().map(String::as_str).collect();
+    assert_eq!(keys, ["def:show", "main", "thread:1", "vars"]);
+    assert_eq!(fb.layout.stacks, plain.stacks);
+    // the program is the same collapsed or not
+    assert_eq!(ev3_lang::print(&fb.program), ev3_lang::print(&blocks_to_program(&program_to_blocks(&p, None)).program));
+}
+
+#[test]
 fn auto_layout_does_not_overlap() {
     let p = every_construct();
     let doc = program_to_blocks(&p, None);

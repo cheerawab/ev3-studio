@@ -654,6 +654,11 @@ impl VisitorMut for Remap<'_> {
     }
 }
 
+/// Blockly's `collapsed` flag of a block.
+fn collapsed(b: &Value) -> bool {
+    b.get("collapsed").and_then(Value::as_bool).unwrap_or(false)
+}
+
 fn pos(b: &Value) -> Pos {
     Pos { x: b.get("x").and_then(Value::as_f64).unwrap_or(0.0), y: b.get("y").and_then(Value::as_f64).unwrap_or(0.0) }
 }
@@ -662,7 +667,7 @@ pub fn blocks_to_program(doc: &BlocksDoc) -> FromBlocks {
     let mut cx = Cx { prov: vec![], diags: vec![] };
     let mut layout = Layout::default();
     let mut main: Option<Thread> = None;
-    let mut others: Vec<(Thread, Pos)> = vec![];
+    let mut others: Vec<(Thread, Pos, bool)> = vec![];
     let mut vars: Vec<VarDecl> = vec![];
     let mut functions: Vec<Function> = vec![];
     let empty = vec![];
@@ -681,16 +686,26 @@ pub fn blocks_to_program(doc: &BlocksDoc) -> FromBlocks {
                 if t == "ev3_main" && main.is_none() {
                     main = Some(th);
                     layout.stacks.insert("main".into(), pos(top));
+                    if collapsed(top) {
+                        layout.collapsed.insert("main".into());
+                    }
                 } else {
-                    others.push((th, pos(top)));
+                    others.push((th, pos(top), collapsed(top)));
                 }
             }
             "ev3_def" => {
                 let f = cx.function(top);
-                layout.stacks.entry(format!("def:{}", f.name)).or_insert(pos(top));
+                let key = format!("def:{}", f.name);
+                if collapsed(top) && !layout.stacks.contains_key(&key) {
+                    layout.collapsed.insert(key.clone());
+                }
+                layout.stacks.entry(key).or_insert(pos(top));
                 functions.push(f);
             }
             "ev3_vars" => {
+                if collapsed(top) && !layout.stacks.contains_key("vars") {
+                    layout.collapsed.insert("vars".into());
+                }
                 layout.stacks.entry("vars".into()).or_insert(pos(top));
                 let mut cur = next(top);
                 while let Some(b) = cur {
@@ -704,8 +719,11 @@ pub fn blocks_to_program(doc: &BlocksDoc) -> FromBlocks {
         }
     }
     let mut threads = vec![main.unwrap_or_else(|| Thread { id: cx.id(""), ..Thread::default() })];
-    for (i, (t, p)) in others.into_iter().enumerate() {
+    for (i, (t, p, c)) in others.into_iter().enumerate() {
         layout.stacks.insert(format!("thread:{}", i + 1), p);
+        if c {
+            layout.collapsed.insert(format!("thread:{}", i + 1));
+        }
         threads.push(t);
     }
     let mut program = Program {

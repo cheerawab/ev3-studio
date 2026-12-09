@@ -578,9 +578,12 @@ pub fn program_to_blocks_mapped(p: &Program, layout: Option<&Layout>) -> (Blocks
     let blocks: Vec<Value> = stacks
         .into_iter()
         .zip(positions)
-        .map(|((_, mut b), pos)| {
+        .map(|((key, mut b), pos)| {
             b["x"] = num_json(pos.x.round());
             b["y"] = num_json(pos.y.round());
+            if layout.is_some_and(|l| l.collapsed.contains(&key)) {
+                b["collapsed"] = Value::Bool(true);
+            }
             b
         })
         .collect();

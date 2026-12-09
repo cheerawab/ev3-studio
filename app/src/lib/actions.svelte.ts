@@ -22,6 +22,8 @@ export const ui = $state({
   diagnosticsOpen: true,
   toast: null as null | { text: string; kind: 'info' | 'ok' | 'error' },
   busy: '' as string,
+  /** the search bar over the blocks is open */
+  searchOpen: false,
   /** text of the loading card over the window ('' = none) */
   loading: '' as string,
 });

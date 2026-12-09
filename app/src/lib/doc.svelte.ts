@@ -20,6 +20,7 @@ export interface BlocksEditorLike {
   setLang(lang: Lang): void;
   setPorts(ports: Ports): void;
   select(blockId: string): void;
+  find(query: string): string[];
   resize(): void;
 }
 
@@ -299,6 +300,15 @@ export function onPortsChanged(): void {
 }
 
 /** Jumps to a diagnostic: the block (blocks visible) or the text position. */
+/** Blocks whose words contain `query` (empty when the blocks are not shown or out of date). */
+export function findBlocks(query: string): string[] {
+  return blocks && blocksVisible() && !blocksStale ? blocks.find(query) : [];
+}
+
+export function selectBlock(id: string): void {
+  if (blocks && blocksVisible()) blocks.select(id);
+}
+
 export function reveal(d: Diag): void {
   if (d.blockId && blocks && blocksVisible() && !blocksStale) blocks.select(d.blockId);
   if (d.line > 0 && text && app.mode !== 'blocks') text.goto(d.line, d.col);

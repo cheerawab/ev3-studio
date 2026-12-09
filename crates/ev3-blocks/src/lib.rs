@@ -23,7 +23,7 @@ pub use to_blocks::program_to_blocks_mapped;
 
 use ev3_ir::Program;
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Positions of top-level stacks, keyed `"vars"`, `"main"`, `"thread:<n>"` (n = index in
 /// `Program::threads`, 1..), `"def:<name>"`.
@@ -31,6 +31,10 @@ use std::collections::BTreeMap;
 pub struct Layout {
     #[serde(default)]
     pub stacks: BTreeMap<String, Pos>,
+    /// Stacks shown collapsed to one line (same keys as `stacks`). Only whole stacks can be
+    /// collapsed: their keys survive edits, the place of an inner block does not.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub collapsed: BTreeSet<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
