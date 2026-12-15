@@ -39,6 +39,56 @@ fn parse(src: &str) -> Program {
     })
 }
 
+/// EV3-G's reading of a `Name` in Project.lvprojx (`QualifiedName.Parse`): which character it
+/// would refuse, if any.
+fn refused_in_name(name: &str) -> Option<char> {
+    let mut first = true;
+    let mut it = name.chars();
+    while let Some(c) = it.next() {
+        if c == ':' {
+            first = true;
+            continue;
+        }
+        let plain = |c: char| c == '_' || if first { c.is_alphabetic() } else { c.is_alphanumeric() };
+        if c == '\\' {
+            // only what cannot stand by itself may be escaped
+            match it.next() {
+                Some(n) if n == ':' || n == '\\' || !plain(n) => {}
+                other => return Some(other.unwrap_or('\\')),
+            }
+        } else if !plain(c) {
+            return Some(c);
+        }
+        first = false;
+    }
+    None
+}
+
+/// A program whose name begins with a digit (a file `16.ev3s`): EV3-G 1.4.5 ended with
+/// "The character '1' should be escaped with '\'. in '16\.ev3p'" on such a project.
+#[test]
+fn names_in_the_project_file_are_ones_ev3g_reads() {
+    assert_eq!(refused_in_name("16\\.ev3p"), Some('1'), "the name that crashed EV3-G");
+    assert_eq!(refused_in_name("vi\\.lib_PBR"), None);
+    for name in ["16", "2nd try", "_x", "Program", "釣魚 3", "a-b (1)"] {
+        let mut p = parse("wait 1\n");
+        p.name = name.to_string();
+        let e = export(&p);
+        let mut seen = 0;
+        for part in e.project_xml.split(" Name=\"").skip(1) {
+            let n = &part[..part.find('"').unwrap()];
+            if part.contains("Reference") || n.ends_with("ev3p") {
+                assert_eq!(refused_in_name(n), None, "{name:?}: Name=\"{n}\"");
+                seen += 1;
+            }
+        }
+        assert!(seen >= 5, "{name:?}: {seen} names checked");
+    }
+    let mut p = parse("wait 1\n");
+    p.name = "16".into();
+    assert!(export(&p).project_xml.contains(r#"Name="\16\.ev3p""#));
+}
+
 fn export(p: &Program) -> Export {
     let e = export_ev3(p, &ExportOptions::default()).unwrap_or_else(|e| panic!("{e}"));
     let r = validate_ev3p(&e.program_xml);

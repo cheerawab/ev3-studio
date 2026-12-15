@@ -1490,10 +1490,17 @@ pub fn unescape(s: &str) -> String {
 }
 
 /// Inverse of [`unescape`] for names used in `Name="..."` attributes of Project.lvprojx.
+///
+/// EV3-G's rule (`QualifiedName.EncodeIdentifier` in NationalInstruments.SourceModel.dll): the
+/// first character stands as it is when it is a letter or `_`, a later one when it is a letter,
+/// a digit or `_`; every other character gets a `\` in front. So a name that begins with a
+/// digit needs one too (`16.ev3p` is `\16\.ev3p`); without it EV3-G 1.4.5 ends with an
+/// InvalidQualifiedNameException when it opens the project.
 pub fn escape_name(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 4);
-    for c in s.chars() {
-        if matches!(c, ' ' | '.' | ',' | '\\') {
+    for (i, c) in s.chars().enumerate() {
+        let plain = c == '_' || if i == 0 { c.is_alphabetic() } else { c.is_alphanumeric() };
+        if !plain {
             out.push('\\');
         }
         out.push(c);
@@ -1531,5 +1538,12 @@ mod tests {
             "Pressed, Released or Bumped"
         );
         assert_eq!(escape_name("Program.ev3p"), "Program\\.ev3p");
+        // a digit in front, and signs EV3-G's parser does not take as they are
+        assert_eq!(escape_name("16.ev3p"), "\\16\\.ev3p");
+        assert_eq!(escape_name("a16_b.ev3p"), "a16_b\\.ev3p");
+        assert_eq!(escape_name("_1 (2)-3"), "_1\\ \\(2\\)\\-3");
+        for name in ["16.ev3p", "a b,c.ev3p", "x-1\\y:z"] {
+            assert_eq!(unescape(&escape_name(name)), name);
+        }
     }
 }
