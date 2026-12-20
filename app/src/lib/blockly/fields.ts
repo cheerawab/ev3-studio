@@ -6,13 +6,14 @@
 import * as Blockly from 'blockly/core';
 import { parseParams } from './catalog';
 
-export type VarKind = 'number' | 'text' | 'bool' | 'list';
+export type VarKind = 'number' | 'text' | 'bool' | 'list' | 'image';
 
 export const DECL_KINDS: Record<string, VarKind> = {
   ev3_decl_number: 'number',
   ev3_decl_text: 'text',
   ev3_decl_bool: 'bool',
   ev3_decl_list: 'list',
+  ev3_decl_image: 'image',
 };
 
 type Option = [string, string];
@@ -126,6 +127,33 @@ export class FieldEv3Var extends Blockly.FieldDropdown {
   }
 }
 
+/** What a click on a picture block does: opens the drawing pad (set by the app shell). */
+export const pictureHook: { open: (name: string) => void } = { open: () => {} };
+
+/**
+ * The data of a picture of the drawing pad ("30x20:5,3,2") is long and unreadable: the block
+ * shows its size, and a click opens the pad instead of a text box.
+ */
+export class FieldEv3Picture extends Blockly.FieldTextInput {
+  constructor(value?: string) {
+    super(value ?? '1x1:0');
+  }
+
+  protected override getDisplayText_(): string {
+    const m = /^(\d+)x(\d+):/.exec(String(this.getValue() ?? ''));
+    return m ? `${m[1]} × ${m[2]}` : '?';
+  }
+
+  protected override showEditor_(): void {
+    const name = String(this.getSourceBlock()?.getFieldValue('NAME') ?? '');
+    pictureHook.open(name);
+  }
+
+  static override fromJson(o: Blockly.FieldConfig & { text?: string }): FieldEv3Picture {
+    return new FieldEv3Picture(o.text);
+  }
+}
+
 let bulk = 0;
 /**
  * Call before building many blocks at once; call the returned function when done (in `finally`).
@@ -162,4 +190,5 @@ export function registerFields(): void {
   quietAriaBeforeInit();
   Blockly.fieldRegistry.register('field_ev3_dropdown', FieldEv3Dropdown);
   Blockly.fieldRegistry.register('field_ev3_var', FieldEv3Var);
+  Blockly.fieldRegistry.register('field_ev3_picture', FieldEv3Picture);
 }

@@ -32,6 +32,7 @@ repeat 10:
 | `def name(a, b: text, c: bool):` | user block ("My Block"); parameters are numbers unless annotated `: text` / `: bool`. No return value – write results into variables. Blocks may not call themselves (the EV3 VM has no recursion). |
 | `thread:` | an extra start block: runs in parallel with the main program from the start. |
 | top-level statements | the main program (first start block). |
+| `image name = "WxH:runs"` | a black and white picture made in the drawing pad (toolbar 畫板 / Drawing pad). `W`, `H` = size (up to 178 × 128); `runs` = lengths of the pixels row by row, white first (`1,2,2,2,1,1,2,1` for a 4 × 3 picture), adding up to `W × H`. The pad writes these lines for you. |
 | `# comment` | comment line (kept by the formatter). A comment at the end of a line is moved to its own line. |
 
 Indentation is 4 spaces in canonical form (any consistent number of spaces is accepted, tabs are
@@ -77,6 +78,7 @@ an error). `pass` is an empty statement. Canonical order: variables, `def`s, `th
 | `screen.rect(x, y, w, h)` | rectangle; `fill=True`, `invert=True` |
 | `screen.circle(x, y, r)` | circle; `fill=True`, `invert=True` |
 | `screen.pixel(x, y)` | one pixel; `invert=True` |
+| `screen.image(name, x, y)` | draws the picture `name` (an `image` line) with its top-left corner at x, y; its black pixels are drawn, `invert=True` draws them white. The compiler turns it into filled rectangles, so a busy picture makes a bigger `.rbf` (and an EV3-G export with many Display blocks: one per rectangle). |
 | `screen.update()` | show now (normally automatic, see below) |
 
 **Chinese and other non-ASCII text.** The brick fonts only have the characters 0x20–0x7F. Every

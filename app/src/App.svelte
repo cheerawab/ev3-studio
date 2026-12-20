@@ -8,6 +8,9 @@
   import Diagnostics from './components/Diagnostics.svelte';
   import StatusBar from './components/StatusBar.svelte';
   import Settings from './components/Settings.svelte';
+  import DrawPad from './components/DrawPad.svelte';
+  import { openPad } from './lib/pad.svelte';
+  import { pictureHook } from './lib/blockly/fields';
   import Simulator from './components/Simulator.svelte';
   import BrickDialog from './components/BrickDialog.svelte';
   import { app } from './lib/state.svelte';
@@ -109,6 +112,8 @@
   const saved = restoreAutosave();
 
   onMount(() => {
+    // a click on a picture block opens the drawing pad
+    pictureHook.open = openPad;
     act.loadSettings();
     act.applyTheme();
     textEd?.setFontSize(app.settings.editorFontSize);
@@ -174,6 +179,7 @@
 </div>
 
 {#if ui.settingsOpen}<Settings />{/if}
+<DrawPad />
 {#if hasBrick}<BrickPanel open={ui.brickPanel} onClose={() => (ui.brickPanel = false)} />{/if}
 {#if hasBrick}<BrickDialog open={ui.brickOpen} onClose={() => (ui.brickOpen = false)} />{/if}
 {#if ui.loading}

@@ -162,7 +162,9 @@ pub fn export_ev3(p: &Program, opts: &ExportOptions) -> Result<Export, ExportErr
         return Err(ExportError::Invalid(errs));
     }
     let mut warnings = vec![];
-    let mut q = export::inline_calls(p, &mut warnings);
+    let mut lowered = p.clone();
+    ev3_ir::lower_images(&mut lowered);
+    let mut q = export::inline_calls(&lowered, &mut warnings);
     let renamed = export::plain_var_names(&mut q);
     if !renamed.is_empty() {
         let list: Vec<String> = renamed.iter().map(|(old, new)| format!("{old} -> {new}")).collect();

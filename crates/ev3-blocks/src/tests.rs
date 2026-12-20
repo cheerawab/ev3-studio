@@ -120,6 +120,7 @@ a = 2
 fn every_construct() -> Program {
     let mut p = parse(ALL_TEXT);
     p.name = "Every construct".into();
+    p.images.push(ImageDecl::from_literal("pic", "3x2:1,1,1,3").unwrap());
     p.threads[0].comments = vec!["main comment".into(), "".into()];
     let extra = vec![
         StmtKind::Unsupported { target: "SomeBlock.vix".into(), xml: "<Block Id=\"n1\">\n  <x a='1'/>\n</Block>".into() },
@@ -133,6 +134,7 @@ fn every_construct() -> Program {
             font: 7,
             invert: false,
         }),
+        StmtKind::Screen(ScreenCmd::Image { name: "pic".into(), x: Expr::num(4.0), y: Expr::new(ExprKind::Var("a".into())), invert: true }),
         StmtKind::TimerReset { timer: 0 },
         StmtKind::Call { name: "undefined_block".into(), args: vec![Expr::num(1.0), Expr::new(ExprKind::Text("x".into()))] },
         StmtKind::Wait(Wait::Until(Expr::num(1.0))),

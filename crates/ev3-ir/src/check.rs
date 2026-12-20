@@ -223,6 +223,18 @@ pub fn check(p: &Program) -> Vec<Diagnostic> {
             }
         }
     }
+    let mut iseen = HashSet::new();
+    for im in &p.images {
+        if RESERVED.contains(&im.name.as_str()) {
+            d.push(Diagnostic::error("check.reserved", im.span).arg("name", &im.name));
+        }
+        if !iseen.insert(im.name.as_str()) {
+            d.push(Diagnostic::error("check.duplicate_image", im.span).arg("name", &im.name));
+        }
+        if im.width == 0 || im.height == 0 || im.width > MAX_IMAGE_W || im.height > MAX_IMAGE_H || im.pixels().is_none() {
+            d.push(Diagnostic::error("check.bad_image", im.span).arg("name", &im.name));
+        }
+    }
     let mut fseen = HashSet::new();
     for f in &p.functions {
         if RESERVED.contains(&f.name.as_str()) {
@@ -351,6 +363,11 @@ fn check_stmt(p: &Program, s: &Stmt, scope: &Scope, loop_depth: u32, d: &mut Vec
             }
         }
         StmtKind::Screen(c) => {
+            if let ScreenCmd::Image { name, .. } = c {
+                if !p.images.iter().any(|i| &i.name == name) {
+                    d.push(Diagnostic::error("check.undefined_image", sp).arg("name", name));
+                }
+            }
             if let ScreenCmd::Text { value, font, .. } = c {
                 let parts = crate::text::text_parts(value, scope);
                 if crate::text::has_glyph_chars(&parts) && crate::text::is_laid_out_by_compiler(&parts) {

@@ -9,6 +9,8 @@ var name = "EV3 \"Studio\""
 var alive = True
 var xs = [1, 2, -3.5]
 
+image logo = "4x3:1,2,2,2,1,1,2,1"
+
 # draws the player
 def draw(x, y, label: text, big: bool):
     screen.rect(x, y, 10, 4, fill=True)
@@ -16,6 +18,8 @@ def draw(x, y, label: text, big: bool):
     screen.circle(x, y, 3, fill=True, invert=True)
     screen.line(0, 22, 177, 22)
     screen.pixel(x, y, invert=True)
+    screen.image(logo, x, 20)
+    screen.image(logo, 3, y + 1, invert=True)
     if big:
         screen.text(label, x, y, font=2)
     else:

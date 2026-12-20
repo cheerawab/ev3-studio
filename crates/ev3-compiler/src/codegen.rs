@@ -1040,6 +1040,8 @@ impl<'a, 'b> Fx<'a, 'b> {
                 let s = if style.fill { sub::ui_draw::FILLCIRCLE } else { sub::ui_draw::CIRCLE };
                 self.e(op::UI_DRAW, &[d(s), Self::color(style.invert), a, b, c2]);
             }
+            // (replaced by rectangles before the code is made: ev3_ir::lower_images)
+            ScreenCmd::Image { .. } => {}
             ScreenCmd::Pixel { x, y, invert } => {
                 let a = self.i16_of(x);
                 let b = self.i16_of(y);

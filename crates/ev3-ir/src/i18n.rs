@@ -55,6 +55,11 @@ pub static MESSAGES: &[(&str, &str, &str)] = &[
     // checker
     ("check.undefined_var", "沒有叫做「{name}」的變數（先用 var {name} = 0 宣告）", "Unknown variable '{name}' (declare it first: var {name} = 0)"),
     ("check.duplicate_var", "變數「{name}」重複宣告了", "Variable '{name}' is declared twice"),
+    ("parse.image_literal", "image 的內容要寫成 \"寬x高:資料\"，例如 image logo = \"4x3:1,2,2,2,1,1,2,1\"", "An image is written image name = \"WxH:data\", for example image logo = \"4x3:1,2,2,2,1,1,2,1\""),
+    ("parse.image_name", "screen.image 的第一個參數是圖片的名字，例如 screen.image(logo, 10, 20)", "The first argument of screen.image is the name of an image, e.g. screen.image(logo, 10, 20)"),
+    ("check.duplicate_image", "圖片「{name}」重複了", "Image '{name}' is declared twice"),
+    ("check.bad_image", "圖片「{name}」的資料不對（大小要在 178 × 128 以內，資料要剛好填滿）", "Image '{name}' is not valid (at most 178 x 128, and the data must fill it exactly)"),
+    ("check.undefined_image", "沒有叫做「{name}」的圖片（先在畫板畫一張，或寫 image {name} = ...）", "Unknown image '{name}' (draw one in the drawing pad, or write image {name} = ...)"),
     ("check.duplicate_function", "積木「{name}」重複定義了", "Block '{name}' is defined twice"),
     ("check.duplicate_param", "參數「{name}」重複了", "Parameter '{name}' appears twice"),
     ("check.undefined_function", "沒有叫做「{name}」的自訂積木（def）", "Unknown block '{name}' (def)"),

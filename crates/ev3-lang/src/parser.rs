@@ -179,6 +179,16 @@ impl Parser {
                         self.recover()
                     }
                 },
+                Tok::Name(n) if n == "image" && matches!(self.peek_at(1), Tok::Name(_)) && matches!(self.peek_at(2), Tok::Op("=")) => match self.image_decl() {
+                    Ok(mut v) => {
+                        v.comments = std::mem::take(&mut comments);
+                        p.images.push(v)
+                    }
+                    Err(d) => {
+                        self.diags.push(d);
+                        self.recover()
+                    }
+                },
                 Tok::Name(n) if n == "def" => match self.function() {
                     Ok(mut f) => {
                         f.comments = std::mem::take(&mut comments);
@@ -224,6 +234,26 @@ impl Parser {
         let end = self.prev_span();
         self.expect_newline()?;
         Ok(VarDecl { id: BlockId(0), span: start.to(end), name, init, comments: vec![] })
+    }
+
+    /// `image logo = "30x20:5,3,2"`
+    fn image_decl(&mut self) -> PResult<ImageDecl> {
+        let start = self.bump().span;
+        let (name, _) = self.expect_name()?;
+        self.expect_op("=")?;
+        let lit_span = self.span();
+        let text = match self.peek().clone() {
+            Tok::Str(s) => {
+                self.bump();
+                s
+            }
+            _ => return Err(Diagnostic::error("parse.image_literal", lit_span)),
+        };
+        let end = self.prev_span();
+        self.expect_newline()?;
+        let mut im = ImageDecl::from_literal(&name, &text).ok_or_else(|| Diagnostic::error("parse.image_literal", lit_span))?;
+        im.span = start.to(end);
+        Ok(im)
     }
 
     fn literal(&mut self) -> Option<Literal> {
@@ -348,7 +378,7 @@ impl Parser {
                     self.diags.push(Diagnostic::error("parse.unexpected_indent", sp));
                     self.bump();
                 }
-                Tok::Name(n) if n == "var" || n == "def" || (n == "thread" && matches!(self.peek_at(1), Tok::Op(":"))) => {
+                Tok::Name(n) if n == "var" || n == "def" || n == "image" || (n == "thread" && matches!(self.peek_at(1), Tok::Op(":"))) => {
                     let sp = self.span();
                     let what = n.clone();
                     self.diags.push(Diagnostic::error("parse.top_level_only", sp).arg("what", what));
@@ -659,6 +689,15 @@ impl Parser {
                             r: v[2].clone().unwrap(),
                             style: DrawStyle { fill: const_bool(&v[3], false, "fill")?, invert: const_bool(&v[4], false, "invert")? },
                         }
+                    }
+                    "image" => {
+                        let v = bind(method, args, cs, &["name", "x", "y"], &["invert"])?;
+                        let name = match &v[0].as_ref().unwrap().kind {
+                            ExprKind::Var(n) => n.clone(),
+                            ExprKind::Text(n) => n.clone(),
+                            _ => return Err(Diagnostic::error("parse.image_name", cs)),
+                        };
+                        ScreenCmd::Image { name, x: v[1].clone().unwrap(), y: v[2].clone().unwrap(), invert: const_bool(&v[3], false, "invert")? }
                     }
                     "pixel" => {
                         let v = bind(method, args, cs, &["x", "y"], &["invert"])?;

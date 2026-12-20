@@ -40,6 +40,7 @@ const DECL_TYPE: Record<VarKind, string> = {
   text: 'ev3_decl_text',
   bool: 'ev3_decl_bool',
   list: 'ev3_decl_list',
+  image: 'ev3_decl_image',
 };
 
 type CallBlock = Blockly.BlockSvg & { ev3Call?: { name: string; params: CallParam[] }; loadExtraState(s: unknown): void };
@@ -460,7 +461,8 @@ export class BlocksEditor {
   }
 
   private variablesFlyout(): Json[] {
-    const vars = declaredVariables(this.workspace);
+    // (pictures of the drawing pad are not variables: they have their own block)
+    const vars = declaredVariables(this.workspace).filter((v) => v.kind !== 'image');
     const out: Json[] = [
       { kind: 'button', text: t('blocks.new_number'), callbackKey: 'EV3_NEW_NUMBER' },
       { kind: 'button', text: t('blocks.new_text'), callbackKey: 'EV3_NEW_TEXT' },

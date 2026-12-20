@@ -2116,6 +2116,7 @@ pub fn import_ev3p(xml: &str, variables: &[(String, String)]) -> Result<Import, 
         ));
     }
     let mut program = Program {
+        images: vec![],
         name: "Program".into(),
         vars: imp.vars,
         functions: vec![],

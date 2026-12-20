@@ -1724,6 +1724,7 @@ impl<'a> Compiler<'a> {
                     vec![("X", a), ("Y", bb), ("Radius", c2)],
                 );
             }
+            ScreenCmd::Image { .. } => {}
             ScreenCmd::Pixel { x, y, invert } => {
                 let a = self.num(sc, x)?;
                 let bb = self.num(sc, y)?;

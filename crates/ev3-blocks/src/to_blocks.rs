@@ -323,6 +323,11 @@ impl<'a> ToBlocks<'a> {
                     let blk = self.inp(blk, "Y", y);
                     self.inp(blk, "R", r)
                 }
+                ScreenCmd::Image { name, x, y, invert } => {
+                    let blk = b("ev3_screen_image").field("NAME", name.as_str()).field("COLOR", colour(*invert));
+                    let blk = self.inp(blk, "X", x);
+                    self.inp(blk, "Y", y)
+                }
                 ScreenCmd::Pixel { x, y, invert } => {
                     let blk = b("ev3_screen_pixel").field("COLOR", colour(*invert));
                     let blk = self.inp(blk, "X", x);
@@ -472,6 +477,12 @@ impl<'a> ToBlocks<'a> {
         blk.done()
     }
 
+    fn image_decl(&mut self, v: &ImageDecl) -> Value {
+        let id = bid(v.id);
+        self.map(v.id, &id);
+        Blk::new("ev3_decl_image", &id).field("NAME", v.name.as_str()).field("VALUE", v.literal()).comments(&v.comments).done()
+    }
+
     fn decl(&mut self, v: &VarDecl) -> Value {
         let id = bid(v.id);
         self.map(v.id, &id);
@@ -540,8 +551,9 @@ pub fn program_to_blocks_mapped(p: &Program, layout: Option<&Layout>) -> (Blocks
     let mut cx = ToBlocks::new(p);
     // (layout key, block)
     let mut stacks: Vec<(String, Value)> = vec![];
-    if !p.vars.is_empty() {
-        let decls: Vec<Value> = p.vars.iter().map(|v| cx.decl(v)).collect();
+    if !p.vars.is_empty() || !p.images.is_empty() {
+        let mut decls: Vec<Value> = p.vars.iter().map(|v| cx.decl(v)).collect();
+        decls.extend(p.images.iter().map(|v| cx.image_decl(v)));
         let hat = Blk::new("ev3_vars", "vars").body_next(link(decls)).done();
         stacks.push(("vars".into(), hat));
     }

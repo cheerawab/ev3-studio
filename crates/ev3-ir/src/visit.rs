@@ -73,7 +73,7 @@ pub fn stmt_exprs(k: &StmtKind) -> Vec<&Expr> {
             ScreenCmd::Line { x1, y1, x2, y2, .. } => v.extend([x1, y1, x2, y2]),
             ScreenCmd::Rect { x, y, w, h, .. } => v.extend([x, y, w, h]),
             ScreenCmd::Circle { x, y, r, .. } => v.extend([x, y, r]),
-            ScreenCmd::Pixel { x, y, .. } => v.extend([x, y]),
+            ScreenCmd::Pixel { x, y, .. } | ScreenCmd::Image { x, y, .. } => v.extend([x, y]),
         },
         StmtKind::Sound(SoundCmd::Tone { freq, seconds, volume, .. }) => v.extend([freq, seconds, volume]),
         StmtKind::Call { args, .. } => v.extend(args.iter()),
@@ -119,7 +119,7 @@ pub fn stmt_exprs_mut(k: &mut StmtKind) -> Vec<&mut Expr> {
             ScreenCmd::Line { x1, y1, x2, y2, .. } => v.extend([x1, y1, x2, y2]),
             ScreenCmd::Rect { x, y, w, h, .. } => v.extend([x, y, w, h]),
             ScreenCmd::Circle { x, y, r, .. } => v.extend([x, y, r]),
-            ScreenCmd::Pixel { x, y, .. } => v.extend([x, y]),
+            ScreenCmd::Pixel { x, y, .. } | ScreenCmd::Image { x, y, .. } => v.extend([x, y]),
         },
         StmtKind::Sound(SoundCmd::Tone { freq, seconds, volume, .. }) => v.extend([freq, seconds, volume]),
         StmtKind::Call { args, .. } => v.extend(args.iter_mut()),
@@ -161,6 +161,7 @@ pub trait VisitorMut {
     fn stmt(&mut self, _s: &mut Stmt) {}
     fn expr(&mut self, _e: &mut Expr) {}
     fn var(&mut self, _v: &mut VarDecl) {}
+    fn image(&mut self, _v: &mut ImageDecl) {}
     fn function(&mut self, _f: &mut Function) {}
     fn thread(&mut self, _t: &mut Thread) {}
 }
@@ -187,6 +188,9 @@ pub fn visit_body_mut(body: &mut [Stmt], v: &mut dyn VisitorMut) {
 pub fn visit_program_mut(p: &mut Program, v: &mut dyn VisitorMut) {
     for d in &mut p.vars {
         v.var(d);
+    }
+    for d in &mut p.images {
+        v.image(d);
     }
     for f in &mut p.functions {
         v.function(f);
@@ -215,6 +219,9 @@ impl VisitorMut for Renumber {
     fn var(&mut self, d: &mut VarDecl) {
         d.id = self.next();
     }
+    fn image(&mut self, d: &mut ImageDecl) {
+        d.id = self.next();
+    }
     fn function(&mut self, f: &mut Function) {
         f.id = self.next();
     }
@@ -234,6 +241,9 @@ impl VisitorMut for StripSpans {
     fn var(&mut self, d: &mut VarDecl) {
         d.span = Span::default();
     }
+    fn image(&mut self, d: &mut ImageDecl) {
+        d.span = Span::default();
+    }
     fn function(&mut self, f: &mut Function) {
         f.span = Span::default();
     }
@@ -251,6 +261,9 @@ impl VisitorMut for MaxId {
         self.0 = self.0.max(e.id.0)
     }
     fn var(&mut self, d: &mut VarDecl) {
+        self.0 = self.0.max(d.id.0)
+    }
+    fn image(&mut self, d: &mut ImageDecl) {
         self.0 = self.0.max(d.id.0)
     }
     fn function(&mut self, f: &mut Function) {

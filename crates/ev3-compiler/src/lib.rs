@@ -52,7 +52,10 @@ pub fn compile(p: &Program, opts: &CompileOptions) -> Result<Compiled, Vec<Diagn
     if ev3_ir::has_errors(&diags) {
         return Err(diags);
     }
-    match codegen::generate(p, opts) {
+    // pictures of the drawing pad become filled rectangles
+    let mut lowered = p.clone();
+    ev3_ir::lower_images(&mut lowered);
+    match codegen::generate(&lowered, opts) {
         Ok(mut c) => {
             diags.append(&mut c.warnings);
             c.warnings = diags;

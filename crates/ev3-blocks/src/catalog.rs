@@ -46,6 +46,9 @@ pub(crate) enum Arg {
     Num(&'static str, f64),
     /// Label that is not serialised (filled by a mutator).
     Label(&'static str),
+    /// A picture of the drawing pad (`field_ev3_picture`): value = "30x20:5,3,2"; a click opens
+    /// the pad.
+    Picture(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,6 +200,7 @@ pub(crate) static SPECS: &[Spec] = &[
     spec!("ev3_decl_number", "ev3_variables", Shape::Decl, [("EV3_DECL_NUMBER", [Text("NAME", "x"), Num("VALUE", 0.0)])]),
     spec!("ev3_decl_text", "ev3_variables", Shape::Decl, [("EV3_DECL_TEXT", [Text("NAME", "s"), Text("VALUE", "")])]),
     spec!("ev3_decl_bool", "ev3_variables", Shape::Decl, [("EV3_DECL_BOOL", [Text("NAME", "flag"), Drop("VALUE", BOOLS)])]),
+    spec!("ev3_decl_image", "ev3_display", Shape::Decl, [("EV3_DECL_IMAGE", [Text("NAME", "pic"), Picture("VALUE")])]),
     spec!("ev3_decl_list", "ev3_lists", Shape::Decl, [("EV3_DECL_LIST", [Text("NAME", "list"), Text("VALUE", "")])]),
     // ---- control
     spec!("ev3_wait", "ev3_control", STMT, [("EV3_WAIT", [Input("SECONDS", CN, n(1.0))])]),
@@ -262,6 +266,7 @@ pub(crate) static SPECS: &[Spec] = &[
     spec!("ev3_screen_line", "ev3_display", STMT, [("EV3_SCREEN_LINE", [Input("X1", CN, n(0.0)), Input("Y1", CN, n(0.0)), Input("X2", CN, n(177.0)), Input("Y2", CN, n(127.0)), COLOR])]),
     spec!("ev3_screen_rect", "ev3_display", STMT, [("EV3_SCREEN_RECT", [FILL, Input("X", CN, n(10.0)), Input("Y", CN, n(10.0)), Input("W", CN, n(50.0)), Input("H", CN, n(30.0)), COLOR])]),
     spec!("ev3_screen_circle", "ev3_display", STMT, [("EV3_SCREEN_CIRCLE", [FILL, Input("X", CN, n(88.0)), Input("Y", CN, n(64.0)), Input("R", CN, n(20.0)), COLOR])]),
+    spec!("ev3_screen_image", "ev3_display", STMT, [("EV3_SCREEN_IMAGE", [Var("NAME", &["image"]), Input("X", CN, n(0.0)), Input("Y", CN, n(0.0)), COLOR])]),
     spec!("ev3_screen_pixel", "ev3_display", STMT, [("EV3_SCREEN_PIXEL", [Input("X", CN, n(88.0)), Input("Y", CN, n(64.0)), COLOR])]),
     spec!("ev3_screen_update", "ev3_display", STMT, [("EV3_SCREEN_UPDATE", [])]),
     // ---- sound and light
@@ -468,6 +473,7 @@ static CATEGORIES: &[CategorySpec] = &[
             Blk("ev3_screen_rect", &[]),
             Blk("ev3_screen_circle", &[]),
             Blk("ev3_screen_pixel", &[]),
+            Blk("ev3_screen_image", &[]),
             Sep,
             Blk("ev3_screen_update", &[]),
         ],
@@ -542,6 +548,7 @@ fn arg_json(a: &Arg) -> Value {
         Text(name, t) => json!({"type": "field_input", "name": name, "text": t}),
         Num(name, v) => json!({"type": "field_number", "name": name, "value": v}),
         Label(name) => json!({"type": "field_label", "name": name, "text": ""}),
+        Picture(name) => json!({"type": "field_ev3_picture", "name": name, "text": "1x1:0"}),
     }
 }
 
@@ -861,6 +868,10 @@ pub(crate) static MESSAGES: &[(&str, &str, &str)] = &[
     ("EV3_SCREEN_RECT_TIP", "畫一個矩形，(x, y) 是左上角。", "Draw a rectangle; (x, y) is its top left corner."),
     ("EV3_SCREEN_CIRCLE", "畫 %1 圓 圓心 x %2 y %3 半徑 %4 %5", "draw %1 circle centre x %2 y %3 radius %4 %5"),
     ("EV3_SCREEN_CIRCLE_TIP", "畫一個圓。", "Draw a circle."),
+    ("EV3_SCREEN_IMAGE", "畫圖片 %1 左上角 x %2 y %3 %4", "draw picture %1 top left x %2 y %3 %4"),
+    ("EV3_SCREEN_IMAGE_TIP", "把畫板畫好的圖片畫在螢幕上（黑色的部分）。用工具列的「畫板」做新的圖片。", "Draw a picture made in the drawing pad on the screen (its black pixels). Use the \"Drawing pad\" button to make one."),
+    ("EV3_DECL_IMAGE", "圖片 %1 %2", "picture %1 %2"),
+    ("EV3_DECL_IMAGE_TIP", "畫板畫的圖片。點圖案開啟畫板修改。", "A picture from the drawing pad. Click it to change it in the pad."),
     ("EV3_SCREEN_PIXEL", "畫點 x %1 y %2 %3", "draw pixel x %1 y %2 %3"),
     ("EV3_SCREEN_PIXEL_TIP", "畫一個點。", "Draw one pixel."),
     ("EV3_SCREEN_UPDATE", "立刻更新螢幕畫面", "update screen now"),
@@ -933,6 +944,7 @@ pub(crate) static MESSAGES: &[(&str, &str, &str)] = &[
     ("blocks.bad_name", "「{name}」不能當名稱：請用中英文字、數字或底線（_），不要用數字開頭，也不能用保留字", "'{name}' cannot be used as a name: use letters, digits or _, do not start with a digit and do not use a reserved word"),
     ("blocks.empty_name", "請選擇或輸入一個名稱", "Choose or type a name"),
     ("blocks.bad_number", "「{text}」不是數字", "'{text}' is not a number"),
+    ("blocks.bad_image", "圖片的資料看不懂（「{text}」），請用畫板重畫", "Could not read the picture data ('{text}'); draw it again in the drawing pad"),
     ("blocks.bad_list", "清單的起始值要寫成用逗號分開的數字，例如 1, 2, 3（看不懂「{text}」）", "A list's starting value is numbers separated by commas, e.g. 1, 2, 3 (could not read '{text}')"),
     ("blocks.bad_params", "參數的寫法不正確：「{text}」（例如 a, b: text, c: bool）", "Invalid parameters: '{text}' (e.g. a, b: text, c: bool)"),
     ("blocks.bad_field", "積木的選項「{value}」不正確", "Invalid option '{value}'"),

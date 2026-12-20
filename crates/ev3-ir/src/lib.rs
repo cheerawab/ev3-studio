@@ -11,6 +11,7 @@ pub mod ast;
 pub mod check;
 pub mod diag;
 pub mod i18n;
+pub mod lower;
 pub mod text;
 pub mod visit;
 
@@ -18,6 +19,7 @@ pub use ast::*;
 pub use check::{check, infer, Scope};
 pub use diag::{has_errors, Diagnostic, Severity};
 pub use i18n::Lang;
+pub use lower::lower_images;
 
 #[cfg(test)]
 mod tests {

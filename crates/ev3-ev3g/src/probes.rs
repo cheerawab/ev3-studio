@@ -89,6 +89,7 @@ pub(crate) fn mv(style: MoveStyle, action: MoveAction) -> Stmt {
 }
 pub(crate) fn prog(name: &str, vars: Vec<(&str, Literal)>, threads: Vec<Vec<Stmt>>) -> Program {
     let mut p = Program {
+        images: vec![],
         name: name.into(),
         vars: vars
             .into_iter()

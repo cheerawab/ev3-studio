@@ -318,6 +318,19 @@ export function reveal(d: Diag): void {
   }
 }
 
+/** Puts a new program text in place of the current one (an edit made by the app, e.g. the drawing
+ * pad): text, blocks, diagnostics and the undo history follow. */
+export function replaceSource(src: string): void {
+  if (commitTimer) commit();
+  app.source = src;
+  app.dirty = true;
+  text?.setText(src);
+  blocksStale = true;
+  analyzeNow();
+  if (blocksVisible()) syncBlocksFromSource(true);
+  commit();
+}
+
 /** Formats the text canonically (if it parses) and returns it. */
 export function canonicalSource(): string {
   const f = core.format(app.source, app.lang);

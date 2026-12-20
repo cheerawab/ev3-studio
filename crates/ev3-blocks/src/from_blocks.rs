@@ -511,6 +511,12 @@ impl Cx {
                 let style = DrawStyle { invert: self.invert(b), fill: self.fill(b) };
                 StmtKind::Screen(ScreenCmd::Circle { x, y, r, style })
             }
+            "ev3_screen_image" => {
+                let name = self.name_field(b, "NAME");
+                let x = self.input(b, "X");
+                let y = self.input(b, "Y");
+                StmtKind::Screen(ScreenCmd::Image { name, x, y, invert: self.invert(b) })
+            }
             "ev3_screen_pixel" => {
                 let x = self.input(b, "X");
                 let y = self.input(b, "Y");
@@ -572,6 +578,19 @@ impl Cx {
             }
         };
         out.push(Stmt { id, span: Span::default(), kind });
+    }
+
+    fn image_decl(&mut self, b: &Value) -> ImageDecl {
+        let id = self.id(&block_id(b));
+        let name = self.name_field(b, "NAME");
+        let raw = field_str(b, "VALUE").unwrap_or_default();
+        let mut im = ImageDecl::from_literal(&name, &raw).unwrap_or_else(|| {
+            self.diag(b, "error", "blocks.bad_image", vec![("text", raw.clone())]);
+            ImageDecl::from_literal(&name, "1x1:1").unwrap()
+        });
+        im.id = id;
+        im.comments = icon_comments(b);
+        im
     }
 
     fn decl(&mut self, b: &Value) -> Option<VarDecl> {
@@ -646,6 +665,9 @@ impl VisitorMut for Remap<'_> {
     fn var(&mut self, d: &mut VarDecl) {
         self.assign(&mut d.id)
     }
+    fn image(&mut self, d: &mut ImageDecl) {
+        self.assign(&mut d.id)
+    }
     fn function(&mut self, f: &mut Function) {
         self.assign(&mut f.id)
     }
@@ -669,6 +691,7 @@ pub fn blocks_to_program(doc: &BlocksDoc) -> FromBlocks {
     let mut main: Option<Thread> = None;
     let mut others: Vec<(Thread, Pos, bool)> = vec![];
     let mut vars: Vec<VarDecl> = vec![];
+    let mut images: Vec<ImageDecl> = vec![];
     let mut functions: Vec<Function> = vec![];
     let empty = vec![];
     let tops = doc
@@ -709,7 +732,9 @@ pub fn blocks_to_program(doc: &BlocksDoc) -> FromBlocks {
                 layout.stacks.entry("vars".into()).or_insert(pos(top));
                 let mut cur = next(top);
                 while let Some(b) = cur {
-                    if let Some(d) = cx.decl(b) {
+                    if ty(b) == "ev3_decl_image" {
+                        images.push(cx.image_decl(b));
+                    } else if let Some(d) = cx.decl(b) {
                         vars.push(d);
                     }
                     cur = next(b);
@@ -729,6 +754,7 @@ pub fn blocks_to_program(doc: &BlocksDoc) -> FromBlocks {
     let mut program = Program {
         name: doc.name.clone(),
         vars,
+        images,
         functions,
         threads,
         trailing_comments: doc.trailing_comments.clone(),

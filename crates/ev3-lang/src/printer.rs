@@ -24,6 +24,15 @@ pub fn print_program(p: &Program) -> String {
             let _ = writeln!(out, "var {} = {}", v.name, literal(&v.init));
         }
     }
+    if !p.images.is_empty() {
+        gap(&mut out, &mut section);
+        for im in &p.images {
+            for c in &im.comments {
+                let _ = writeln!(out, "{}", comment(c));
+            }
+            let _ = writeln!(out, "image {} = \"{}\"", im.name, im.literal());
+        }
+    }
     for f in &p.functions {
         gap(&mut out, &mut section);
         for c in &f.comments {
@@ -272,6 +281,11 @@ fn stmt(out: &mut String, s: &Stmt, level: usize) {
                     opts(&mut parts, "fill", style.fill, false);
                     opts(&mut parts, "invert", style.invert, false);
                     format!("circle({})", parts.join(", "))
+                }
+                ScreenCmd::Image { name, x, y, invert } => {
+                    let mut parts = vec![name.clone(), expr(x), expr(y)];
+                    opts(&mut parts, "invert", *invert, false);
+                    format!("image({})", parts.join(", "))
                 }
                 ScreenCmd::Pixel { x, y, invert } => {
                     let mut parts = vec![expr(x), expr(y)];

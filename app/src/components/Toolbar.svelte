@@ -16,6 +16,8 @@
   import Code from '@lucide/svelte/icons/code';
   import Columns2 from '@lucide/svelte/icons/columns-2';
   import Package from '@lucide/svelte/icons/package';
+  import Palette from '@lucide/svelte/icons/palette';
+  import { openPad } from '../lib/pad.svelte';
   import Binary from '@lucide/svelte/icons/binary';
   import CardSim from '@lucide/svelte/icons/card-sim';
   import Plug from '@lucide/svelte/icons/plug';
@@ -63,6 +65,10 @@
   </div>
 
   <div class="spacer"></div>
+
+  <div class="group">
+    <button onclick={() => openPad()} title={tr('tb.pad_tip')} data-testid="tb-pad"><Palette size={S} aria-hidden="true" />{tr('tb.pad')}</button>
+  </div>
 
   <div class="group">
     <button onclick={act.exportEv3} title={tr('tb.export_tip')} data-testid="tb-export"><Package size={S} aria-hidden="true" />{tr('tb.export')}</button>

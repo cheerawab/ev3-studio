@@ -70,6 +70,9 @@ pub struct Program {
     pub name: String,
     /// Global variables. Initialised before any thread starts.
     pub vars: Vec<VarDecl>,
+    /// Pictures made in the drawing pad (`image logo = "30x20:..."`), drawn by `screen.image`.
+    #[serde(default)]
+    pub images: Vec<ImageDecl>,
     /// User-defined blocks ("My Blocks"). No return values (results go through variables).
     pub functions: Vec<Function>,
     /// `threads[0]` is the main thread (top-level statements); the others are `thread:`
@@ -85,10 +88,95 @@ impl Default for Program {
         Program {
             name: "Program".into(),
             vars: vec![],
+            images: vec![],
             functions: vec![],
             threads: vec![Thread::default()],
             trailing_comments: vec![],
         }
+    }
+}
+
+/// A black and white picture (one pixel = one screen pixel). `data` is the run lengths of the
+/// pixels row by row, white first, written as `5,3,2` (5 white, 3 black, 2 white ...); the runs
+/// add up to `width * height`. Text form: `image logo = "30x20:5,3,2"`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ImageDecl {
+    pub id: BlockId,
+    pub span: Span,
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub data: String,
+    #[serde(default)]
+    pub comments: Vec<String>,
+}
+
+pub const MAX_IMAGE_W: u32 = 178;
+pub const MAX_IMAGE_H: u32 = 128;
+
+impl ImageDecl {
+    /// The runs of `data`; None when it is not a list of numbers.
+    pub fn runs(&self) -> Option<Vec<u32>> {
+        if self.data.is_empty() {
+            return Some(vec![]);
+        }
+        self.data.split(',').map(|r| r.trim().parse::<u32>().ok()).collect()
+    }
+
+    /// Black pixels as `width * height` booleans, row by row. None if the data does not fit.
+    pub fn pixels(&self) -> Option<Vec<bool>> {
+        let total = (self.width as usize).checked_mul(self.height as usize)?;
+        let mut out = Vec::with_capacity(total);
+        let mut black = false;
+        for r in self.runs()? {
+            if out.len() + r as usize > total {
+                return None;
+            }
+            out.extend(std::iter::repeat_n(black, r as usize));
+            black = !black;
+        }
+        if out.len() != total {
+            return None;
+        }
+        Some(out)
+    }
+
+    /// Run-length data of `width * height` pixels.
+    pub fn encode(pixels: &[bool]) -> String {
+        let mut runs: Vec<String> = vec![];
+        let mut black = false;
+        let mut n = 0usize;
+        for &p in pixels {
+            if p == black {
+                n += 1;
+            } else {
+                runs.push(n.to_string());
+                black = p;
+                n = 1;
+            }
+        }
+        runs.push(n.to_string());
+        runs.join(",")
+    }
+
+    /// `30x20:5,3,2` (the text form's string).
+    pub fn literal(&self) -> String {
+        format!("{}x{}:{}", self.width, self.height, self.data)
+    }
+
+    /// Reads `30x20:5,3,2`.
+    pub fn from_literal(name: &str, s: &str) -> Option<ImageDecl> {
+        let (size, data) = s.split_once(':')?;
+        let (w, h) = size.split_once('x')?;
+        Some(ImageDecl {
+            id: BlockId(0),
+            span: Span::default(),
+            name: name.to_string(),
+            width: w.trim().parse().ok()?,
+            height: h.trim().parse().ok()?,
+            data: data.trim().to_string(),
+            comments: vec![],
+        })
     }
 }
 
@@ -302,6 +390,9 @@ pub enum ScreenCmd {
     Rect { x: Expr, y: Expr, w: Expr, h: Expr, style: DrawStyle },
     Circle { x: Expr, y: Expr, r: Expr, style: DrawStyle },
     Pixel { x: Expr, y: Expr, invert: bool },
+    /// A picture of the drawing pad (`image name = ...`); `x`, `y` = its top-left corner.
+    /// The compiler draws it as filled rectangles (see `lower`).
+    Image { name: String, x: Expr, y: Expr, invert: bool },
     /// Explicit `screen.update()` (the compiler also updates automatically, see docs).
     Update,
 }
