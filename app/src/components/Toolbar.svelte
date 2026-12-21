@@ -18,6 +18,8 @@
   import Package from '@lucide/svelte/icons/package';
   import Palette from '@lucide/svelte/icons/palette';
   import { openPad } from '../lib/pad.svelte';
+  import { openMelody } from '../lib/melody.svelte';
+  import Music from '@lucide/svelte/icons/music';
   import Binary from '@lucide/svelte/icons/binary';
   import CardSim from '@lucide/svelte/icons/card-sim';
   import Plug from '@lucide/svelte/icons/plug';
@@ -68,6 +70,7 @@
 
   <div class="group">
     <button onclick={() => openPad()} title={tr('tb.pad_tip')} data-testid="tb-pad"><Palette size={S} aria-hidden="true" />{tr('tb.pad')}</button>
+    <button onclick={() => openMelody()} title={tr('tb.melody_tip')} data-testid="tb-melody"><Music size={S} aria-hidden="true" />{tr('tb.melody')}</button>
   </div>
 
   <div class="group">

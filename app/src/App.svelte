@@ -9,6 +9,7 @@
   import StatusBar from './components/StatusBar.svelte';
   import Settings from './components/Settings.svelte';
   import DrawPad from './components/DrawPad.svelte';
+  import MelodyEditor from './components/MelodyEditor.svelte';
   import { openPad } from './lib/pad.svelte';
   import { pictureHook } from './lib/blockly/fields';
   import Simulator from './components/Simulator.svelte';
@@ -180,6 +181,7 @@
 
 {#if ui.settingsOpen}<Settings />{/if}
 <DrawPad />
+<MelodyEditor />
 {#if hasBrick}<BrickPanel open={ui.brickPanel} onClose={() => (ui.brickPanel = false)} />{/if}
 {#if hasBrick}<BrickDialog open={ui.brickOpen} onClose={() => (ui.brickOpen = false)} />{/if}
 {#if ui.loading}

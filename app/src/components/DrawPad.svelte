@@ -4,7 +4,7 @@
   import { app } from '../lib/state.svelte';
   import { t } from '../lib/i18n';
   import { pad } from '../lib/pad.svelte';
-  import { MAX_W, MAX_H, listImages, pixelsOf, encodePixels, nameIsValid, putImage, removeImage } from '../lib/images';
+  import { MAX_W, MAX_H, listImages, pixelsOf, encodePixels, nameIsValid, putPictures, removeImage, framesOf, animationOf, frameDef } from '../lib/images';
   import { ui } from '../lib/actions.svelte';
   import { askConfirm } from '../lib/dialog';
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -33,6 +33,14 @@
   let w = $state(64);
   let h = $state(64);
   let px: Uint8Array = new Uint8Array(64 * 64);
+  // animation: the frames (the current one is `px`), which one is shown, how many there are
+  let frames: Uint8Array[] = [px];
+  let cur = $state(0);
+  let count = $state(1);
+  let wasAnimation = '';
+  let textIn = $state('');
+  let textSize = $state(24);
+  let preview = $state<HTMLCanvasElement | null>(null);
   let tool = $state<Tool>('pen');
   let brush = $state(1);
   let grid = $state(true);
@@ -47,7 +55,24 @@
   let draft: Snap | null = null;
   let stroke: { start: [number, number]; last: [number, number]; value: 0 | 1 } | null = null;
 
-  const pictures = $derived(pad.open ? listImages(app.source) : []);
+  // the list: an animation counts as one picture (its frames name_1, name_2 … are hidden)
+  const pictures = $derived(
+    pad.open
+      ? (() => {
+          const seen = new Set<string>();
+          const out: { value: string; label: string }[] = [];
+          for (const p of listImages(app.source)) {
+            const a = animationOf(p.name);
+            if (a) {
+              if (seen.has(a)) continue;
+              seen.add(a);
+              out.push({ value: a, label: `${a} (${framesOf(a).length} ${tr('pad.frames_unit')}, ${p.width}×${p.height})` });
+            } else out.push({ value: p.name, label: `${p.name} (${p.width}×${p.height})` });
+          }
+          return out;
+        })()
+      : [],
+  );
   /** screen pixels per picture pixel */
   const scale = $derived(Math.max(2, Math.min(Math.floor(640 / w), Math.floor(480 / h), 14)));
 
@@ -63,7 +88,21 @@
     undoStack.length = 0;
     redoStack.length = 0;
     canUndo = canRedo = false;
-    const p = picName ? listImages(app.source).find((i) => i.name === picName) : undefined;
+    wasAnimation = picName ? animationOf(picName) || (animationOf(`${picName}_1`) ? picName : '') : '';
+    const fr = wasAnimation ? framesOf(wasAnimation) : [];
+    const p = picName && !fr.length ? listImages(app.source).find((i) => i.name === picName) : undefined;
+    if (fr.length) {
+      name = wasAnimation;
+      isNew = false;
+      w = fr[0].width;
+      h = fr[0].height;
+      frames = fr.map(pixelsOf);
+      cur = 0;
+      count = frames.length;
+      px = frames[0];
+      addUse = false;
+      return;
+    }
     if (p) {
       name = p.name;
       isNew = false;
@@ -71,6 +110,9 @@
       h = p.height;
       px = pixelsOf(p);
       addUse = false;
+      frames = [px];
+      cur = 0;
+      count = 1;
     } else {
       name = nextName();
       isNew = true;
@@ -78,6 +120,9 @@
       h = 64;
       px = new Uint8Array(w * h);
       addUse = true;
+      frames = [px];
+      cur = 0;
+      count = 1;
     }
   }
 
@@ -310,12 +355,102 @@
     nw = Math.max(1, Math.min(MAX_W, Math.round(nw) || 1));
     nh = Math.max(1, Math.min(MAX_H, Math.round(nh) || 1));
     if (nw === w && nh === h) return;
-    pushUndo();
-    const next = new Uint8Array(nw * nh);
-    for (let y = 0; y < Math.min(h, nh); y++) for (let x = 0; x < Math.min(w, nw); x++) next[y * nw + x] = px[y * w + x];
+    frames[cur] = px;
+    if (count === 1) pushUndo();
+    else {
+      undoStack.length = redoStack.length = 0;
+      canUndo = canRedo = false;
+    }
+    // every frame of an animation has the same size
+    frames = frames.map((f) => {
+      const next = new Uint8Array(nw * nh);
+      for (let y = 0; y < Math.min(h, nh); y++) for (let x = 0; x < Math.min(w, nw); x++) next[y * nw + x] = f[y * w + x];
+      return next;
+    });
     w = nw;
     h = nh;
-    px = next;
+    px = frames[cur];
+    redraw();
+  }
+
+  // ------------------------------------------------------------------ animation frames
+  function gotoFrame(k: number) {
+    if (k < 0 || k >= frames.length || k === cur) return;
+    frames[cur] = px;
+    cur = k;
+    px = frames[k];
+    undoStack.length = redoStack.length = 0;
+    canUndo = canRedo = false;
+    redraw();
+  }
+
+  function show(k: number) {
+    cur = k;
+    px = frames[k];
+    undoStack.length = redoStack.length = 0;
+    canUndo = canRedo = false;
+    redraw();
+  }
+
+  function addFrame() {
+    frames[cur] = px;
+    frames.splice(cur + 1, 0, px.slice()); // the new frame starts as a copy: only the change needs drawing
+    count = frames.length;
+    show(cur + 1);
+  }
+
+  function dropFrame() {
+    if (frames.length < 2) return;
+    frames.splice(cur, 1);
+    count = frames.length;
+    show(Math.min(cur, frames.length - 1));
+  }
+
+  // moving pictures: the small preview runs through the frames
+  $effect(() => {
+    const n = count;
+    const c = preview;
+    if (!pad.open || n < 2 || !c) return;
+    let k = 0;
+    const id = setInterval(() => {
+      k = (k + 1) % n;
+      const f = k === cur ? px : frames[k];
+      c.width = w;
+      c.height = h;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#111';
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (f[y * w + x]) g.fillRect(x, y, 1, 1);
+    }, 300);
+    return () => clearInterval(id);
+  });
+
+  // ------------------------------------------------------------------ text to picture
+  const FONT = '"PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", sans-serif';
+  function stampText() {
+    const text = textIn.trim();
+    if (!text) return;
+    const size = Math.max(6, Math.min(96, Math.round(textSize) || 16));
+    const probe = document.createElement('canvas').getContext('2d')!;
+    probe.font = `${size}px ${FONT}`;
+    const tw = Math.min(MAX_W, Math.max(1, Math.ceil(probe.measureText(text).width)));
+    const th = Math.min(MAX_H, Math.ceil(size * 1.25));
+    const c = document.createElement('canvas');
+    c.width = tw;
+    c.height = th;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.font = `${size}px ${FONT}`;
+    g.textBaseline = 'middle';
+    g.fillStyle = '#000';
+    g.fillText(text, 0, th / 2 + size * 0.04, tw);
+    const data = g.getImageData(0, 0, tw, th).data;
+    // an empty picture takes the size of the text; otherwise the text goes in the middle
+    if (!px.some((v) => v)) resize(tw, th);
+    else pushUndo();
+    const ox = Math.floor((w - tw) / 2);
+    const oy = Math.floor((h - th) / 2);
+    for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) if (data[4 * (y * tw + x) + 3] >= 110) set(ox + x, oy + y, 1);
     redraw();
   }
 
@@ -384,21 +519,40 @@
       error = tr('pad.bad_name');
       return;
     }
-    if (isNew && listImages(app.source).some((p) => p.name === n)) {
+    if (isNew && listImages(app.source).some((p) => p.name === n || p.name === `${n}_1`)) {
       error = tr('pad.dup_name', { name: n });
       return;
     }
-    putImage(
-      { name: n, width: w, height: h, data: encodePixels(px) },
-      isNew && addUse ? { x: Math.floor((MAX_W - w) / 2), y: Math.floor((MAX_H - h) / 2) } : undefined,
-    );
+    frames[cur] = px;
+    const at = { x: Math.floor((MAX_W - w) / 2), y: Math.floor((MAX_H - h) / 2) };
+    if (frames.length > 1) {
+      // an animation: pictures n_1 … n_k and a user block n_frame(x, y, f) that draws frame f
+      const old = framesOf(n).length;
+      putPictures(
+        frames.map((f, k) => ({ name: `${n}_${k + 1}`, width: w, height: h, data: encodePixels(f) })),
+        {
+          def: { name: `${n}_frame`, lines: frameDef(n, frames.length) },
+          remove: Array.from({ length: Math.max(0, old - frames.length) }, (_, k) => `${n}_${frames.length + k + 1}`),
+          use: isNew && addUse ? `${n}_frame(${at.x}, ${at.y}, 0)` : undefined,
+        },
+      );
+    } else {
+      putPictures([{ name: n, width: w, height: h, data: encodePixels(px) }], {
+        // an animation cut down to one picture: its frames and block go
+        remove: wasAnimation ? Array.from({ length: framesOf(n).length }, (_, k) => `${n}_${k + 1}`) : [],
+        removeDef: wasAnimation ? `${n}_frame` : undefined,
+        use: isNew && addUse ? `screen.image(${n}, ${at.x}, ${at.y})` : undefined,
+      });
+    }
     ui.toast = { text: tr('pad.saved', { name: n }), kind: 'ok' };
     close();
   }
 
   async function remove() {
     if (!(await askConfirm(tr('pad.confirm_delete', { name })))) return;
-    removeImage(name);
+    if (wasAnimation) {
+      putPictures([], { remove: framesOf(name).map((_, k) => `${name}_${k + 1}`), removeDef: `${name}_frame` });
+    } else removeImage(name);
     ui.toast = { text: tr('pad.deleted', { name }), kind: 'info' };
     close();
   }
@@ -448,7 +602,7 @@
             }}
           >
             <option value="">{tr('pad.new_pic')}</option>
-            {#each pictures as p (p.name)}<option value={p.name}>{p.name} ({p.width}×{p.height})</option>{/each}
+            {#each pictures as p (p.value)}<option value={p.value}>{p.label}</option>{/each}
           </select>
         </label>
         <label>
@@ -482,6 +636,16 @@
         <button class="tool" class:on={grid} onclick={() => (grid = !grid)} title={tr('pad.grid')} aria-label={tr('pad.grid')} aria-pressed={grid}><Grid3x3 size={16} aria-hidden="true" /></button>
       </div>
 
+      <div class="row frames" data-testid="pad-frames">
+        <span class="muted">{tr('pad.frames')}</span>
+        {#each Array(count) as _, k (k)}
+          <button class="tool" class:on={cur === k} onclick={() => gotoFrame(k)} aria-pressed={cur === k} data-testid={`pad-frame-${k}`}>{k + 1}</button>
+        {/each}
+        <button onclick={addFrame} title={tr('pad.add_frame_tip')} data-testid="pad-add-frame">{tr('pad.add_frame')}</button>
+        <button onclick={dropFrame} disabled={count < 2} data-testid="pad-del-frame">{tr('pad.del_frame')}</button>
+        {#if count > 1}<canvas bind:this={preview} class="preview" data-testid="pad-preview"></canvas>{/if}
+      </div>
+
       <div class="stage">
         <canvas
           bind:this={canvas}
@@ -502,6 +666,18 @@
         <button onclick={() => flip(false)}>{tr('pad.flip_v')}</button>
         <button onclick={() => fileInput?.click()}><ImageUp size={16} aria-hidden="true" />{tr('pad.import')}</button>
         <input bind:this={fileInput} type="file" accept="image/*" hidden onchange={importFile} />
+      </div>
+
+      <div class="row">
+        <label>
+          {tr('pad.text')}
+          <input class="name" style="width: 180px" bind:value={textIn} placeholder={tr('pad.text_ph')} data-testid="pad-text" onkeydown={(e) => e.key === 'Enter' && stampText()} />
+        </label>
+        <label>
+          {tr('pad.text_size')}
+          <input class="num" type="number" min="6" max="96" bind:value={textSize} data-testid="pad-text-size" />
+        </label>
+        <button onclick={stampText} data-testid="pad-text-go">{tr('pad.text_go')}</button>
       </div>
 
       <p class="muted">{tr('pad.hint')}</p>
@@ -540,6 +716,7 @@
   input.num { width: 64px; }
   .tools { padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; }
   .gap { flex: 1; }
+  .preview { image-rendering: pixelated; border: 1px solid var(--border); background: #fff; max-height: 40px; max-width: 120px; margin-left: 8px; }
   .brush input { padding: 0; }
   .stage { display: grid; place-items: center; padding: 10px; background: var(--panel-2); border-radius: 10px; overflow: auto; max-height: 56vh; }
   .canvas { image-rendering: pixelated; border: 1px solid var(--border); background: #fff; cursor: crosshair; touch-action: none; max-width: 100%; }
