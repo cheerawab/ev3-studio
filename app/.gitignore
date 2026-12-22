@@ -4,3 +4,5 @@ src/wasm/pkg/
 test-results/
 playwright-report/
 public/blockly-media/
+.vercel
+.env*
