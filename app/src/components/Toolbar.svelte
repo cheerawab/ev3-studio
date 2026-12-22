@@ -47,9 +47,9 @@
   </div>
 
   <div class="group">
-    <button onclick={act.newProgram} title={tr('tb.new_tip')} data-testid="tb-new"><FilePlus size={S} aria-hidden="true" />{tr('tb.new')}</button>
-    <button onclick={act.openFile} title={tr('tb.open_tip')} data-testid="tb-open"><FolderOpen size={S} aria-hidden="true" />{tr('tb.open')}</button>
-    <button onclick={() => act.save(false)} title={tr('tb.save_tip')} data-testid="tb-save"><Save size={S} aria-hidden="true" />{tr('tb.save')}</button>
+    <button class="mini" onclick={act.newProgram} title={tr('tb.new_tip')} data-testid="tb-new"><FilePlus size={S} aria-hidden="true" />{tr('tb.new')}</button>
+    <button class="mini" onclick={act.openFile} title={tr('tb.open_tip')} data-testid="tb-open"><FolderOpen size={S} aria-hidden="true" />{tr('tb.open')}</button>
+    <button class="mini" onclick={() => act.save(false)} title={tr('tb.save_tip')} data-testid="tb-save"><Save size={S} aria-hidden="true" />{tr('tb.save')}</button>
   </div>
 
   <div class="group">
@@ -69,14 +69,14 @@
   <div class="spacer"></div>
 
   <div class="group">
-    <button onclick={() => openPad()} title={tr('tb.pad_tip')} data-testid="tb-pad"><Palette size={S} aria-hidden="true" />{tr('tb.pad')}</button>
-    <button onclick={() => openMelody()} title={tr('tb.melody_tip')} data-testid="tb-melody"><Music size={S} aria-hidden="true" />{tr('tb.melody')}</button>
+    <button class="mini" onclick={() => openPad()} title={tr('tb.pad_tip')} data-testid="tb-pad"><Palette size={S} aria-hidden="true" />{tr('tb.pad')}</button>
+    <button class="mini" onclick={() => openMelody()} title={tr('tb.melody_tip')} data-testid="tb-melody"><Music size={S} aria-hidden="true" />{tr('tb.melody')}</button>
   </div>
 
   <div class="group">
-    <button onclick={act.exportEv3} title={tr('tb.export_tip')} data-testid="tb-export"><Package size={S} aria-hidden="true" />{tr('tb.export')}</button>
-    <button onclick={act.compileRbf} title={tr('tb.compile_tip')} data-testid="tb-compile"><Binary size={S} aria-hidden="true" />{tr('tb.compile')}</button>
-    <button onclick={act.saveToSd} title={tr('tb.sd_tip')} data-testid="tb-sd"><CardSim size={S} aria-hidden="true" />{tr('tb.sd')}</button>
+    <button class="mini" onclick={act.exportEv3} title={tr('tb.export_tip')} data-testid="tb-export"><Package size={S} aria-hidden="true" />{tr('tb.export')}</button>
+    <button class="mini" onclick={act.compileRbf} title={tr('tb.compile_tip')} data-testid="tb-compile"><Binary size={S} aria-hidden="true" />{tr('tb.compile')}</button>
+    <button class="mini" onclick={act.saveToSd} title={tr('tb.sd_tip')} data-testid="tb-sd"><CardSim size={S} aria-hidden="true" />{tr('tb.sd')}</button>
   </div>
 
   <div class="group">
@@ -86,7 +86,7 @@
     <button onclick={act.downloadAndRun} class:dim={!desktop} title={desktop ? tr('tb.download_tip') : tr('tb.desktop_only')} data-testid="tb-download">
       <Download size={S} aria-hidden="true" />{tr('tb.download')}
     </button>
-    <button onclick={act.downloadOnly} class:dim={!desktop} title={desktop ? tr('tb.download_only_tip') : tr('tb.desktop_only')} data-testid="tb-download-only">
+    <button class="mini" onclick={act.downloadOnly} class:dim={!desktop} title={desktop ? tr('tb.download_only_tip') : tr('tb.desktop_only')} data-testid="tb-download-only">
       <HardDriveDownload size={S} aria-hidden="true" />{tr('tb.download_only')}
     </button>
   </div>
@@ -129,4 +129,17 @@
   .stop:hover:not(:disabled) { background: #e5383b; }
   .icon { padding: 6px 8px; }
   @media (max-width: 1560px) { .name { display: none; } }
+  /* phone: the less used buttons show their icon only (the text stays for screen readers) */
+  @media (max-width: 760px) {
+    .toolbar { gap: 6px; padding: 6px; }
+    .brand, .spacer { display: none; }
+    button { min-height: 38px; }
+    .group button { padding: 6px 10px; }
+    .group button.mini { font-size: 0; gap: 0; padding: 6px 11px; }
+    .modes button { padding: 5px 9px; }
+    /* three rows: file, undo, pad, settings | view, export | brick, run */
+    .modes, .group:has([data-testid='tb-export']) { order: 1; }
+    .group:has([data-testid='tb-connect']), .group.run { order: 2; }
+    [data-testid='tb-connect'] { max-width: 116px; overflow: hidden; }
+  }
 </style>

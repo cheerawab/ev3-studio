@@ -155,7 +155,7 @@
 
 <div class="app">
   <Toolbar />
-  <div class="body">
+  <div class="body" class:side={ui.phonePage === 'side'}>
     <div class="center">
       <div class="editors mode-{app.mode}">
         <div class="pane blocks" data-testid="blocks-pane">
@@ -176,6 +176,10 @@
       <SidePanel brick={hasBrick} />
     </aside>
   </div>
+  <nav class="phone" aria-label={tr('phone.nav')}>
+    <button class:on={ui.phonePage === 'edit'} aria-pressed={ui.phonePage === 'edit'} onclick={() => (ui.phonePage = 'edit')} data-testid="phone-edit">{tr('phone.edit')}</button>
+    <button class:on={ui.phonePage === 'side'} aria-pressed={ui.phonePage === 'side'} onclick={() => (ui.phonePage = 'side')} data-testid="phone-side">{tr('phone.side')}</button>
+  </nav>
   <StatusBar />
 </div>
 
@@ -216,7 +220,20 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   .toast.ok { background: #2b7a3f; }
   .toast.error { background: #c0262a; }
+  .phone { display: none; }
   @media (max-width: 1100px) {
     .body { grid-template-columns: minmax(0, 1fr) 320px; }
+  }
+  /* phone: one thing at a time, chosen at the bottom */
+  @media (max-width: 760px) {
+    .app { height: 100dvh; }
+    .body { grid-template-columns: minmax(0, 1fr); }
+    .body:not(.side) .right, .body.side .center { display: none; }
+    .right { border-left: 0; }
+    .editors.mode-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+    .toast { bottom: 92px; width: max-content; }
+    .phone { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--border); background: var(--panel); }
+    .phone button { border: 0; border-top: 3px solid transparent; background: none; color: var(--text); font: inherit; font-size: 15px; min-height: 46px; cursor: pointer; }
+    .phone button.on { border-top-color: var(--accent); font-weight: 700; }
   }
 </style>

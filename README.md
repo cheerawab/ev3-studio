@@ -48,7 +48,7 @@ npm run dev:web      # 開啟 http://localhost:5178
 
 連上主機後，右邊「主機」分頁會顯示八個連接埠接了什麼和目前的數值、主機按鈕有沒有按著、有沒有程式在跑。按「更多」可以看系統資訊（版本、電池電流、剩餘空間、SD 卡、音量）、正在執行的程式的變數和清單、切換感測器模式、管理主機上的檔案（執行、存回電腦、刪除），以及試著讀主機螢幕。這些還沒有在真的主機上試過。
 
-瀏覽器版用電腦版 Chrome 或 Edge 可以連主機：USB（WebHID）或已配對的藍牙（Web Serial）。WiFi 連線只有桌面版有。其他瀏覽器請用「編譯 .rbf」或「存到 SD 卡」。
+瀏覽器版用電腦版 Chrome 或 Edge 可以連主機：USB（WebHID）或已配對的藍牙（Web Serial）。Android 手機的 Chrome（138 以上）可以用藍牙連；iPhone 和 iPad 的瀏覽器沒有這個功能。WiFi 連線只有桌面版有。其他瀏覽器請用「編譯 .rbf」或「存到 SD 卡」。
 
 ### 桌面版（自己編譯）
 正式版本都在 GitHub Actions 編譯：推一個 `v` 開頭的 tag（例如 `git tag v0.2.0 && git push origin v0.2.0`），`.github/workflows/release.yml` 就會編出 Windows 和 macOS 的安裝版與免安裝版、發佈 Release，並產生自動更新用的 `latest.json`。
@@ -140,7 +140,8 @@ or run `xattr -cr "/Applications/EV3 Studio.app"`.
 ## Running
 Browser version: <https://ev3.xn--hoq.tw/>. To run it yourself (needs Node.js 20+, Rust with the `wasm32-unknown-unknown` target and `wasm-pack`):
 `cd app && npm install && npm run dev:web`, then open http://localhost:5178. Chrome and Edge
-on a computer connect to a brick over USB (WebHID) or paired Bluetooth (Web Serial); WiFi needs the
+on a computer connect to a brick over USB (WebHID) or paired Bluetooth (Web Serial); Chrome 138+ on
+Android over Bluetooth; iPhone and iPad browsers cannot; WiFi needs the
 desktop app. In other browsers use "Compile .rbf" or "Save to SD card".
 
 Desktop: releases are built by GitHub Actions – push a tag like `v0.2.0` and

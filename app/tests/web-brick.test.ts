@@ -1,8 +1,8 @@
 // The web version's brick connection (WebHID) with the real WASM core and a pretend brick.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { brickState } from '../src/lib/platform/brickState.svelte';
-import { Packets, webBrick, type Hid } from '../src/lib/platform/webBrick';
-import { FakeBrick, FakeHid } from './fake-hid';
+import { Packets, webBrick, type Hid, type SerialLike } from '../src/lib/platform/webBrick';
+import { FakeBrick, FakeHid, FakeSerial, FakeSerialPort } from './fake-hid';
 import { loadCore } from './setup-core';
 
 beforeAll(loadCore);
@@ -75,5 +75,27 @@ describe('web brick', () => {
     await expect(api.downloadAndRun('釣魚', 'x', new Uint8Array(4), true)).rejects.toMatchObject({ code: 'name_char' });
     expect(brickState.connected).toBe(true);
     await api.disconnect();
+  });
+
+  it('works over Bluetooth alone (Android): download, disconnect, connect again, loss', async () => {
+    const ev3 = new FakeBrick();
+    const port = new FakeSerialPort(ev3);
+    const api = webBrick({ serial: new FakeSerial(port) as unknown as SerialLike })!;
+    expect(api.ask).toEqual(['serial']);
+    const info = (await api.request!('serial'))!;
+    await api.connect(info);
+    const rbf = new Uint8Array(3000).map((_, i) => i % 13);
+    rbf.set([0x4c, 0x45, 0x47, 0x4f]);
+    await api.downloadAndRun('Demo', 'bt', rbf, true);
+    expect(new Uint8Array(ev3.files.get('../prjs/Demo/bt.rbf')!)).toEqual(rbf);
+    await api.disconnect();
+    expect(ev3.opened, 'the port was really closed').toBe(false);
+    await api.connect((await api.scan())[0]);
+    expect(brickState.connected).toBe(true);
+    ev3.silent = true;
+    const p = api.stop();
+    setTimeout(() => port.lose(), 5);
+    await expect(p).rejects.toMatchObject({ code: 'link_lost' });
+    expect(brickState.connected).toBe(false);
   });
 });

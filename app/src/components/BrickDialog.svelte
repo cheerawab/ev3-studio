@@ -164,9 +164,9 @@
           </button>
         </div>
         {/if}
-        <label class="auto"><input type="checkbox" checked={auto.on} onchange={(e) => setAutoConnect(e.currentTarget.checked)} data-testid="auto-connect" /> {tr(ask ? 'web.auto_connect' : 'desktop.auto_connect')}</label>
+        {#if !ask || ask.includes('usb')}<label class="auto"><input type="checkbox" checked={auto.on} onchange={(e) => setAutoConnect(e.currentTarget.checked)} data-testid="auto-connect" /> {tr(ask ? 'web.auto_connect' : 'desktop.auto_connect')}</label>{/if}
         <ul class="hints">
-          <li>{tr('desktop.hint_usb')}</li>
+          {#if !ask || ask.includes('usb')}<li>{tr('desktop.hint_usb')}</li>{/if}
           {#if ask}
             {#if ask.includes('serial')}<li>{tr('web.hint_bt')}</li>{/if}
             <li>{tr('web.hint_wifi')}</li>

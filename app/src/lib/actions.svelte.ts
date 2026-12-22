@@ -26,6 +26,8 @@ export const ui = $state({
   searchOpen: false,
   /** text of the loading card over the window ('' = none) */
   loading: '' as string,
+  /** narrow screens show one of the two: the editors, or the simulator with the ports / the brick */
+  phonePage: 'edit' as 'edit' | 'side',
 });
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -262,6 +264,7 @@ export function simulate(): void {
   const rbf = compileNow();
   if (!rbf) return;
   sim.start(rbf, brickName(app.fileName));
+  ui.phonePage = 'side';
   toast(t('msg.sim_started', { ms: perf.compileMs.toFixed(1) }), 'ok');
 }
 

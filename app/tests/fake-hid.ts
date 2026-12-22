@@ -9,6 +9,8 @@ export class FakeBrick extends EventTarget {
   direct: number[] = [];
   reports: number[] = [];
   silent = false;
+  /** Bluetooth: answers go here as plain packets */
+  onBytes: ((b: Uint8Array) => void) | null = null;
   private open_: { path: string; size: number } | null = null;
 
   async open() {
@@ -24,6 +26,10 @@ export class FakeBrick extends EventTarget {
     const size = d[0] | (d[1] << 8);
     const answer = this.answer(d.slice(2, 2 + size));
     if (this.silent) return;
+    if (this.onBytes) {
+      this.onBytes(new Uint8Array([answer.length + 2, (answer.length + 2) >> 8, d[2], d[3], ...answer]));
+      return;
+    }
     const r = new Uint8Array(1024).fill(0xee); // filling that must be ignored
     r.set([answer.length + 2, (answer.length + 2) >> 8, d[2], d[3], ...answer]);
     setTimeout(() => this.dispatchEvent(Object.assign(new Event('inputreport'), { data: new DataView(r.buffer) })), 0);
@@ -67,5 +73,47 @@ export class FakeHid extends EventTarget {
   }
   unplug(device: FakeBrick) {
     this.dispatchEvent(Object.assign(new Event('disconnect'), { device }));
+  }
+}
+
+/** The same brick behind a pretend Bluetooth serial port: a byte stream that arrives in pieces. */
+export class FakeSerialPort extends EventTarget {
+  readable: ReadableStream<Uint8Array> | null = null;
+  writable: WritableStream<Uint8Array> | null = null;
+  private out: ReadableStreamDefaultController<Uint8Array> | null = null;
+  constructor(readonly ev3: FakeBrick) {
+    super();
+  }
+  async open() {
+    await this.ev3.open();
+    this.readable = new ReadableStream({ start: (c) => void (this.out = c) });
+    this.writable = new WritableStream({ write: (p) => this.ev3.sendReport(0, p as Uint8Array<ArrayBuffer>) });
+    this.ev3.onBytes = (b) => {
+      for (let i = 0; i < b.length; i += 7) this.out!.enqueue(b.slice(i, i + 7));
+    };
+  }
+  /** like a real port: refuses while a reader or writer still holds it */
+  async close() {
+    if (this.readable!.locked || this.writable!.locked) throw new Error('locked');
+    await this.ev3.close();
+    this.readable = this.writable = null;
+  }
+  /** switched off or out of range */
+  lose() {
+    this.out!.error(new Error('lost'));
+  }
+}
+
+export class FakeSerial extends EventTarget {
+  allowed: FakeSerialPort[] = [];
+  constructor(readonly port: FakeSerialPort) {
+    super();
+  }
+  async getPorts() {
+    return this.allowed;
+  }
+  async requestPort() {
+    this.allowed = [this.port];
+    return this.port;
   }
 }
