@@ -18,6 +18,8 @@
   let { open, onClose }: { open: boolean; onClose: () => void } = $props();
   const tr = (k: string, a?: Record<string, string | number>) => (app.lang, t(k, a));
 
+  /** web version: what the browser can ask for */
+  const ask = $derived(open ? platform.brick?.ask : undefined);
   let scanning = $state(false);
   let busy = $state('');
   let error = $state('');
@@ -44,6 +46,20 @@
     } finally {
       scanning = false;
       scanned = true;
+    }
+  }
+
+  /** web version: the browser shows its own list of devices, then connect to the chosen one */
+  async function choose(kind: 'usb' | 'serial') {
+    const b = platform.brick;
+    if (!b?.request) return;
+    error = '';
+    try {
+      const info = await b.request(kind);
+      if (info) await connect(info);
+      found = await b.scan();
+    } catch (e) {
+      error = (e as Error).message;
     }
   }
 
@@ -111,8 +127,16 @@
         </div>
       {:else}
         <div class="row">
-          <button class="primary" onclick={scan} disabled={scanning}><Search size={14} aria-hidden="true" />{tr('desktop.scan')}</button>
-          {#if scanning}<span class="muted">{tr('desktop.scanning')}</span>{/if}
+          {#if ask}
+            {#each ask as kind (kind)}
+              {@const AskIcon = KIND_ICON[kind]}
+              <button class="primary" onclick={() => choose(kind)} disabled={!!busy} data-testid={`brick-ask-${kind}`}><AskIcon size={14} aria-hidden="true" />{tr(`web.ask_${kind}`)}</button>
+            {/each}
+            {#if busy}<span class="muted">{tr('desktop.connecting')}</span>{/if}
+          {:else}
+            <button class="primary" onclick={scan} disabled={scanning}><Search size={14} aria-hidden="true" />{tr('desktop.scan')}</button>
+            {#if scanning}<span class="muted">{tr('desktop.scanning')}</span>{/if}
+          {/if}
         </div>
         {#if found.length}
           <ul class="list">
@@ -128,9 +152,10 @@
               </li>
             {/each}
           </ul>
-        {:else if scanned && !scanning}
+        {:else if scanned && !scanning && !ask}
           <p class="muted">{tr('desktop.none_found')}</p>
         {/if}
+        {#if !ask}
         <div class="serial">
           <label for="serial-path">{tr('desktop.serial_path')}</label>
           <input id="serial-path" bind:value={serialPath} placeholder={tr('desktop.serial_placeholder')} />
@@ -138,11 +163,17 @@
             {tr('desktop.connect')}
           </button>
         </div>
-        <label class="auto"><input type="checkbox" checked={auto.on} onchange={(e) => setAutoConnect(e.currentTarget.checked)} data-testid="auto-connect" /> {tr('desktop.auto_connect')}</label>
+        {/if}
+        <label class="auto"><input type="checkbox" checked={auto.on} onchange={(e) => setAutoConnect(e.currentTarget.checked)} data-testid="auto-connect" /> {tr(ask ? 'web.auto_connect' : 'desktop.auto_connect')}</label>
         <ul class="hints">
           <li>{tr('desktop.hint_usb')}</li>
-          <li>{tr('desktop.hint_wifi')}</li>
-          <li>{tr('desktop.hint_bt')}</li>
+          {#if ask}
+            {#if ask.includes('serial')}<li>{tr('web.hint_bt')}</li>{/if}
+            <li>{tr('web.hint_wifi')}</li>
+          {:else}
+            <li>{tr('desktop.hint_wifi')}</li>
+            <li>{tr('desktop.hint_bt')}</li>
+          {/if}
         </ul>
       {/if}
       {#each brickState.warnings as w, i (i)}<p class="warn"><TriangleAlert size={14} aria-hidden="true" />{w}</p>{/each}

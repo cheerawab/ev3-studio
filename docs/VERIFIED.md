@@ -15,7 +15,7 @@ Evidence levels: [real-ev3g] = observed in real EV3-G 1.4.5 Education on Windows
 - [firmware-bin] Every EV3-G Display block (.vix) ends with `PBrickUIDrawUpdate`, so EV3-G programs that clear-then-redraw flicker.
 - [firmware-src] Fonts: normal 8x9, small/bold 8x8, large 16x16, tiny 5x7 (d_lcd.c FontInfo).
 - [firmware-bin] USB-stick support is compiled out of the retail VM (no `/media/usb` link); microSD works (`../prjs/SD_Card`). The brick runs `.rbf` only. The brick menu does not list `.rbf` at the SD-card root – they must be inside a folder.
-- WiFi link (public docs, used by ev3duder/ev3_dc): brick broadcasts UDP on 3015 every ~5 s (`Serial-Number:`, `Port: 5555`, `Name:`, `Protocol: EV3`); host replies one UDP byte to the source port; TCP connect to 5555; send `GET /target?sn=<serial> VMTP1.0\r\nProtocol: EV3`; brick answers `Accept:EV340`. USB is HID (vendor 0x0694, product 0x0005).
+- WiFi link (public docs, used by ev3duder/ev3_dc): brick broadcasts UDP on 3015 every ~5 s (`Serial-Number:`, `Port: 5555`, `Name:`, `Protocol: EV3`); host replies one UDP byte to the source port; TCP connect to 5555; send `GET /target?sn=<serial> VMTP1.0\r\nProtocol: EV3`; brick answers `Accept:EV340`. USB is HID (vendor 0x0694, product 0x0005). Web version: WebHID with report ID 0 and 1024-byte reports, Bluetooth as a Web Serial port (same as BrandonVP/OpenMindstorms `web/ev3/js/transports.js`); ours has met only pretend bricks so far.
 - Real program loop rate on the brick: NOT measured yet. Public figure: ~427 loops/s for a tiny EV3-G line follower. EV3Fishing3 shows `loop/s` on its end screen for measuring.
 - Hardware: ARM9 300 MHz (AM1808), 64 MB RAM, 16 MB flash, 4 sensor ports (1-4), 4 motor ports (A-D), 6 buttons, speaker.
 

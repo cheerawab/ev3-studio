@@ -69,7 +69,7 @@
     onPortsChanged();
   });
 
-  /** a brick can be connected: the desktop app, or the development page with its pretend brick */
+  /** a brick can be connected: the desktop app, or a browser with WebHID or Web Serial */
   const hasBrick = $derived(app.desktop || platform.brick !== null);
 
   function onKey(e: KeyboardEvent) {
@@ -126,7 +126,7 @@
       void initUpdater();
       void initPlatform().then(() => act.autoConnectAtStart());
     } else if (platform.brick) {
-      void act.autoConnectAtStart(); // the development page's pretend brick
+      void act.autoConnectAtStart(); // a brick this page was allowed to use before
     }
     if (saved) {
       // the card first: a large program takes seconds to become blocks

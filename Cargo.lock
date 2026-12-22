@@ -1137,6 +1137,7 @@ dependencies = [
  "ev3-glyphs",
  "ev3-ir",
  "ev3-lang",
+ "ev3-link",
  "ev3-vm",
  "serde",
  "serde_json",

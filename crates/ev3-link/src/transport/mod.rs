@@ -5,6 +5,7 @@
 //! - [`usb`] (feature `usb`): HID reports of 1024 bytes ([`hid`] has the pure framing code);
 //! - [`wifi`]: UDP beacon discovery + TCP stream after a text handshake;
 //! - [`serial`]: Bluetooth SPP virtual serial port (or any blocking byte stream);
+//! - [`replay`]: for callers that cannot block (the web version);
 //! - [`crate::mock::MockTransport`]: in-process mock brick for tests.
 //!
 //! Discovery helpers only touch the network / USB bus when explicitly called.
@@ -16,6 +17,7 @@ use crate::error::Result;
 use crate::protocol::MAX_PACKET_SIZE;
 
 pub mod hid;
+pub mod replay;
 pub mod serial;
 #[cfg(feature = "usb")]
 pub mod usb;

@@ -8,7 +8,7 @@
 use std::fmt;
 use std::io::ErrorKind;
 
-use ev3_link::{LinkError, NameError, SystemStatus};
+use ev3_link::{LinkError, NameError};
 use serde::Serialize;
 
 /// Error value of every command (serialized as `{ "code": "...", "detail": "..." }`).
@@ -53,41 +53,14 @@ impl std::error::Error for CmdError {}
 
 impl From<NameError> for CmdError {
     fn from(e: NameError) -> Self {
-        let detail = e.to_string();
-        match e {
-            NameError::Empty => Self::new("name_empty", detail),
-            NameError::TooLong { max, .. } => Self::new("name_too_long", max.to_string()),
-            NameError::InvalidChar(c) => Self::new("name_char", c.to_string()),
-            NameError::EdgeSpace => Self::new("name_space", detail),
-            NameError::Reserved(n) => Self::new("name_reserved", n),
-            NameError::PathTooLong { .. } => Self::new("path_too_long", detail),
-        }
+        LinkError::from(e).into()
     }
 }
 
 impl From<LinkError> for CmdError {
     fn from(e: LinkError) -> Self {
-        let detail = e.to_string();
-        match e {
-            LinkError::Io(io) => match io.kind() {
-                ErrorKind::AddrInUse => Self::new("wifi_port_busy", detail),
-                ErrorKind::NotFound => Self::new("not_found", detail),
-                ErrorKind::PermissionDenied => Self::new("permission", detail),
-                ErrorKind::UnexpectedEof | ErrorKind::BrokenPipe | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted => {
-                    Self::new("link_lost", detail)
-                }
-                _ => Self::new("io", detail),
-            },
-            LinkError::Timeout => Self::new("timeout", detail),
-            LinkError::InvalidName(n) => n.into(),
-            LinkError::Protocol(m) => Self::new("protocol", m),
-            LinkError::System { status: SystemStatus::SizeError, .. } => Self::new("brick_full", detail),
-            LinkError::System { .. } => Self::new("brick_rejected", detail),
-            LinkError::DirectFailed => Self::new("direct_failed", detail),
-            LinkError::ProgramNotLoaded { path } => Self::new("program_not_loaded", path),
-            LinkError::Usb(m) => Self::new("usb", m),
-            LinkError::Handshake(m) => Self::new("wifi_handshake", m),
-        }
+        let (code, detail) = e.code_detail();
+        Self::new(code, detail)
     }
 }
 
@@ -99,6 +72,7 @@ pub fn join_error(e: impl fmt::Display) -> CmdError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ev3_link::SystemStatus;
 
     #[test]
     fn link_errors_get_stable_codes() {

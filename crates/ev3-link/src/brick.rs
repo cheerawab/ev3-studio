@@ -1,6 +1,8 @@
 //! High-level brick API on top of any [`Transport`].
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
 
 use crate::direct::{self, Battery};
 use crate::error::{LinkError, Result};
@@ -37,6 +39,16 @@ impl<T: Transport> Brick<T> {
         }
     }
 
+    /// Value the next command's message counter gets.
+    pub fn next_counter(&self) -> u16 {
+        self.counter.peek()
+    }
+
+    /// Continue the message counters of an earlier session on the same link.
+    pub fn set_next_counter(&mut self, value: u16) {
+        self.counter = MessageCounter::starting_at(value);
+    }
+
     /// Time to wait for each reply.
     pub fn timeout(&self) -> Duration {
         self.timeout
@@ -66,9 +78,14 @@ impl<T: Transport> Brick<T> {
     /// other counters are skipped).
     fn exchange(&mut self, packet: &[u8], counter: u16) -> Result<Vec<u8>> {
         self.transport.send(packet)?;
+        // A browser page has no std clock; there the caller of the transport keeps the time.
+        #[cfg(not(target_arch = "wasm32"))]
         let deadline = Instant::now() + self.timeout;
         loop {
+            #[cfg(not(target_arch = "wasm32"))]
             let remaining = deadline.saturating_duration_since(Instant::now());
+            #[cfg(target_arch = "wasm32")]
+            let remaining = self.timeout;
             if remaining.is_zero() {
                 return Err(LinkError::Timeout);
             }

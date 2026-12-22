@@ -38,6 +38,40 @@ pub enum LinkError {
     Handshake(String),
 }
 
+impl LinkError {
+    /// Stable code and short English detail for a user interface (`desktop.err.<code>` in the
+    /// app's translations); the desktop app and the web version share it.
+    pub fn code_detail(&self) -> (&'static str, String) {
+        use std::io::ErrorKind;
+        let detail = self.to_string();
+        match self {
+            LinkError::Io(io) => match io.kind() {
+                ErrorKind::AddrInUse => ("wifi_port_busy", detail),
+                ErrorKind::NotFound => ("not_found", detail),
+                ErrorKind::PermissionDenied => ("permission", detail),
+                ErrorKind::UnexpectedEof | ErrorKind::BrokenPipe | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted => ("link_lost", detail),
+                _ => ("io", detail),
+            },
+            LinkError::Timeout => ("timeout", detail),
+            LinkError::InvalidName(n) => match n {
+                NameError::Empty => ("name_empty", n.to_string()),
+                NameError::TooLong { max, .. } => ("name_too_long", max.to_string()),
+                NameError::InvalidChar(c) => ("name_char", c.to_string()),
+                NameError::EdgeSpace => ("name_space", n.to_string()),
+                NameError::Reserved(r) => ("name_reserved", r.to_string()),
+                NameError::PathTooLong { .. } => ("path_too_long", n.to_string()),
+            },
+            LinkError::Protocol(m) => ("protocol", m.clone()),
+            LinkError::System { status: SystemStatus::SizeError, .. } => ("brick_full", detail),
+            LinkError::System { .. } => ("brick_rejected", detail),
+            LinkError::DirectFailed => ("direct_failed", detail),
+            LinkError::ProgramNotLoaded { path } => ("program_not_loaded", path.clone()),
+            LinkError::Usb(m) => ("usb", m.clone()),
+            LinkError::Handshake(m) => ("wifi_handshake", m.clone()),
+        }
+    }
+}
+
 impl fmt::Display for LinkError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

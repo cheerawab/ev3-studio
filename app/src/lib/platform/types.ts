@@ -57,6 +57,10 @@ export interface BrickFile {
 }
 
 export interface BrickApi {
+  /** Web version: the links whose devices the browser must ask the user for, with `request`. */
+  readonly ask?: readonly ('usb' | 'serial')[];
+  /** Opens the browser's device list (only from a click); null = nothing chosen. */
+  request?(kind: 'usb' | 'serial'): Promise<BrickInfo | null>;
   scan(): Promise<BrickInfo[]>;
   connect(b: BrickInfo): Promise<{ name: string; firmware: string; battery: number }>;
   disconnect(): Promise<void>;

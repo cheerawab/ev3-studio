@@ -6,6 +6,7 @@
 //! tested natively with `cargo test -p ev3-wasm`.
 
 pub mod api;
+pub mod brick;
 
 use wasm_bindgen::prelude::*;
 
